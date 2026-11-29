@@ -2,291 +2,155 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lemlich | Moda con propósito</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confecciones en Bogotá | Studio Lemlich</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../estilos/styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="../css/estilos.css" rel="stylesheet">
 </head>
+
 <body>
+  <p class="franja centrado d-flex justify-content-between text-white mb-0 py-1">
+    <span class="d-none d-md-inline">Bogotá, Colombia · Lunes a viernes, 8:00 a.m. a 5:00 p.m.</span>
+    <a href="https://wa.me/573000000000" target="_blank" rel="noopener">WhatsApp +57 300 000 00 00</a>
+  </p>
 
-  <header class="cabecera">
-    <div class="contenedor">
-      <a href="#inicio" class="logo">
-        <small>STUDIO</small>
-        LEMLICH
-      </a>
-      <form class="buscar" role="search" onsubmit="return false">
-        <span class="icono-lupa"></span>
-        <input type="search" id="buscador" placeholder="Buscar prendas" aria-label="Buscar prendas">
-      </form>
-      <nav class="menu" aria-label="Principal">
-        <a href="#inicio" class="activo">Inicio</a>
-        <a href="#nosotros">Nosotros</a>
-        <a href="catalogo.html">Catálogo</a>
-        <a href="#ayuda">Ayuda</a>
-      </nav>
-      <a href="carrito.html" class="carrito">Carrito (2)</a>
+  <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top centrado">
+    <a class="logo" href="index.html"><small>STUDIO</small>LEMLICH</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="menu">
+      <ul class="navbar-nav mx-auto gap-lg-3">
+        <li class="nav-item"><a class="nav-link active" href="index.html">Inicio</a></li>
+        <li class="nav-item"><a class="nav-link" href="servicios.html">Servicios</a></li>
+        <li class="nav-item"><a class="nav-link" href="portafolio.html">Portafolio</a></li>
+        <li class="nav-item"><a class="nav-link" href="nosotros.html">Nosotros</a></li>
+        <li class="nav-item"><a class="nav-link" href="contacto.html">Contacto</a></li>
+      </ul>
+      <span data-sesion class="me-2"><a class="btn btn-outline-dark btn-sm" href="login.html">Ingresar</a></span>
+      <button class="btn btn-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalCotizar">Cotizar</button>
     </div>
-    </div>
-  </header>
+  </nav>
 
-  <main id="inicio">
-    <section class="hero">
-      <div class="contenedor">
-        <div class="foto" style="--c:#d9a8bd">
-          <img src="../img/hero.jpg" alt="Colección Lemlich" onerror="this.remove()">
-          <div class="hero-texto">
-            <h1>Moda con propósito y<br>Empoderamiento</h1>
-            <a href="#tienda" class="boton">Productos</a>
-          </div>
-        </div>
-      </div>
+  <main>
+    <section class="hero container d-flex flex-column align-items-center justify-content-center text-center text-white my-4 p-4">
+      <p class="etiqueta mb-3">Studio Lemlich · Confecciones · Bogotá</p>
+      <h1 class="display-4 fw-semibold">Confección para tu marca, hecha con <em>propósito</em></h1>
+      <p class="lead my-4">Diseño, patronaje, corte y confección en un solo lugar. Cada prenda sale con calidad y atención en cada puntada.</p>
+      <p class="d-flex gap-2 justify-content-center flex-wrap mb-0">
+        <button class="btn btn-light px-4" data-bs-toggle="modal" data-bs-target="#modalCotizar">Cotizar mi pedido</button>
+        <a class="btn btn-outline-light px-4" href="servicios.html">Ver servicios</a>
+      </p>
     </section>
 
-    <section class="seccion" id="catalogo">
-      <div class="contenedor">
-        <h2 class="titulo-centrado">Catálogo</h2>
-        <div class="carrusel">
-          <button class="flecha izq" type="button" aria-label="Anterior" data-dir="-1">‹</button>
-          <div class="pista" id="pista">
-            <article>
-              <div class="foto foto-vestido-casual" style="--c:#ead8c7"><img src="../img/vestido_casual.jpg" alt="Vestido casual" onerror="this.remove()"></div>
-              <p class="nombre">VESTIDO CASUAL</p>
-              <p class="precio">$85.000</p>
-            </article>
-            <article>
-              <div class="foto" style="--c:#8a6f5c"><img src="../img/patalon_formal.jpg" alt="Pantalón formal" onerror="this.remove()"></div>
-              <p class="nombre">PANTALÓN FORMAL</p>
-              <p class="precio">$50.000</p>
-            </article>
-            <article>
-              <div class="foto" style="--c:#e6c3d0"><img src="../img/blusa-clasica.jpg" alt="Blusa clásica" onerror="this.remove()"></div>
-              <p class="nombre">BLUSA CLÁSICA</p>
-              <p class="precio">$60.000</p>
-            </article>
-            <article>
-              <div class="foto" style="--c:#c9d3e6"><img src="../img/falda-midi.jpg" alt="Falda midi" onerror="this.remove()"></div>
-              <p class="nombre">FALDA MIDI</p>
-              <p class="precio">$55.000</p>
-            </article>
-          </div>
-          <button class="flecha der" type="button" aria-label="Siguiente" data-dir="1">›</button>
-        </div>
-      </div>
+    <div class="cinta" aria-hidden="true"></div>
+
+    <ul class="cifras container row row-cols-1 row-cols-md-3 g-0 list-unstyled mx-auto mb-0">
+      <li class="col"><strong>Taller propio</strong><span class="small text-secondary">En Bogotá, Colombia</span></li>
+      <li class="col"><strong>Muestra previa</strong><span class="small text-secondary">Antes de producir tu lote</span></li>
+      <li class="col"><strong>Toda Colombia</strong><span class="small text-secondary">Despachos a donde estés</span></li>
+    </ul>
+
+    <section class="container py-5">
+      <p class="etiqueta mb-2 text-center">Lo que hacemos</p>
+      <h2 class="display-6 mb-4 text-center">Nuestros <em>servicios</em></h2>
+      <ul class="servicios">
+      <li class="servicio">
+        <span class="num">01</span>
+        <h3 class="h4 fw-medium mt-1">Diseño de modas</h3>
+        <p class="text-secondary">Convertimos tu idea o tu boceto en una prenda lista para producir.</p>
+      </li>
+      <li class="servicio">
+        <span class="num">02</span>
+        <h3 class="h4 fw-medium mt-1">Patronaje y moldería</h3>
+        <p class="text-secondary">Patrones precisos por talla, para que cada prenda calce igual.</p>
+      </li>
+      <li class="servicio">
+        <span class="num">03</span>
+        <h3 class="h4 fw-medium mt-1">Corte textil</h3>
+        <p class="text-secondary">Corte limpio y bien aprovechado en telas de punto y planas.</p>
+      </li>
+    </ul>
+      <p class="text-center mt-4"><a class="btn btn-outline-dark" href="servicios.html">Ver todos los servicios</a></p>
     </section>
 
-    <section class="seccion nosotros" id="nosotros">
-      <div class="contenedor">
-        <div>
-          <h2>¿Qué dice de Nosotros?</h2>
-          <p>En Studio Lemlich creamos prendas con propósito y calidad. Garantizamos calidad en costura sastre y apoyamos activamente el empoderamiento de las mujeres que las usan.</p>
-        </div>
-        <form class="suscribir" id="suscribir" novalidate>
-          <div class="fila">
-            <input type="email" id="correo" placeholder="Introduce tu correo electrónico" autocomplete="email" required>
-            <button type="submit">SUSCRIBIRSE</button>
-          </div>
-          <p class="mensaje" id="mensaje" role="status" aria-live="polite"></p>
-        </form>
-      </div>
+    <section class="bg-suave centrado py-5">
+      <p class="etiqueta mb-2 text-center">Cómo trabajamos</p>
+      <h2 class="display-6 mb-4 text-center">De la idea a la <em>prenda terminada</em></h2>
+      <ol class="pasos">
+        <li><span class="num">1</span><h3 class="h6 fw-bold mt-1">Cuéntanos</h3><p class="small text-secondary">Nos envías tu diseño, boceto o referencia.</p></li>
+        <li><span class="num">2</span><h3 class="h6 fw-bold mt-1">Cotizamos</h3><p class="small text-secondary">Te damos precio y tiempos según cantidad y complejidad.</p></li>
+        <li><span class="num">3</span><h3 class="h6 fw-bold mt-1">Muestra</h3><p class="small text-secondary">Hacemos una muestra para que apruebes antes de producir.</p></li>
+        <li><span class="num">4</span><h3 class="h6 fw-bold mt-1">Producción</h3><p class="small text-secondary">Cortamos, confeccionamos y revisamos cada prenda.</p></li>
+        <li><span class="num">5</span><h3 class="h6 fw-bold mt-1">Entrega</h3><p class="small text-secondary">Empacamos y despachamos a tu dirección.</p></li>
+      </ol>
     </section>
 
-    <section class="seccion" id="tienda">
-      <div class="contenedor">
-        <div class="productos" id="lista-productos">
-          <article class="producto grande">
-            <div class="foto" style="--c:#e9c2cf"><img src="../img/tacones_rosas.jpg" alt="Tacones rosados" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">TACONES ROSADOS</p>
-                <span class="precio">$100.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#6f93c4"><img src="../img/camisa_azul.jpg" alt="Camisa azul" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">CAMISA AZUL</p>
-                <span class="precio">$95.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#d8c3a8"><img src="../img/patalon_casual.jpg" alt="Pantalón café" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">PANTALÓN CAFÉ</p>
-                <span class="precio">$80.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#efc9d6"><img src="../img/conjunto_rosa.jpg" alt="Conjunto estampado" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">CONJUNTO ROSADO</p>
-                <span class="precio">$100.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#b9c9a8"><img src="../img/vestido_floreado.jpg" alt="Vestido floreado" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">VESTIDO FLOREADO</p>
-                <span class="precio">$80.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#3a3640"><img src="../img/body.jpg" alt="Body negro" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">BODY</p>
-                <span class="precio">$45.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="producto">
-            <div class="foto" style="--c:#f0ece8"><img src="../img/vestido_blanco.jpg" alt="Vestido blanco" onerror="this.remove()"></div>
-            <div class="meta-producto">
-              <div>
-                <p class="nombre">VESTIDO BLANCO</p>
-                <span class="precio">$90.000</span>
-              </div>
-              <div class="acciones-producto">
-                <span class="estrellas" aria-label="3 de 5 estrellas">★★★<span>★★</span></span>
-                <button class="agregar" type="button">Agregar</button>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
+    <section class="banner container d-flex align-items-center justify-content-end pe-md-5 my-5">
+      <p class="mb-0 pe-3">Siéntete empoderada</p>
     </section>
 
-    <section class="seccion banner">
-      <div class="contenedor">
-        <div class="foto" style="--c:#ecd0dc">
-          <img src="../img/banner.jpg" alt="" onerror="this.remove()">
-          <p>Siéntete<br>Empoderada</p>
-        </div>
-      </div>
+    <section class="container text-center my-5 pt-4">
+      <h2 class="display-6">¿Listo para <em>producir</em>?</h2>
+      <p class="text-secondary">Cuéntanos qué necesitas y te cotizamos.</p>
+      <button class="btn btn-dark px-4" data-bs-toggle="modal" data-bs-target="#modalCotizar">Cotizar mi pedido</button>
     </section>
   </main>
 
-  <footer class="pie" id="ayuda">
-    <div class="contenedor">
-      <div>
-        <div class="sello-footer">
-          <img src="../img/logo-sello.png" alt="Studio Lemlich" onerror="this.style.display='none'">
-          <p class="logo">LEMLICH</p>
-        </div>
-        <small>Bogotá, Colombia</small>
-        <small>© Studio Lemlich. Todos los derechos reservados.</small>
-      </div>
-      <div>
-        <h3>MENÚ</h3>
-        <ul>
-          <li><a href="#inicio">Inicio</a></li>
-          <li><a href="#nosotros">Nosotros</a></li>
-          <li><a href="catalogo.html">Catálogo</a></li>
-          <li><a href="#ayuda">Ayuda</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>DESCUBRE</h3>
-        <ul>
-          <li><a href="#nosotros">El equipo</a></li>
-          <li><a href="#nosotros">Nuestra historia</a></li>
-          <li><a href="#nosotros">Prensa</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>SÍGUENOS</h3>
-        <ul>
-          <li><a href="#">Facebook</a></li>
-          <li><a href="#">X / Twitter</a></li>
-          <li><a href="#">Instagram</a></li>
-        </ul>
-      </div>
-    </div>
+  <footer class="pie centrado bg-dark text-white py-5 mt-5">
+    <section>
+      <a class="logo mb-3" href="index.html"><small>STUDIO</small>LEMLICH</a>
+      <p class="small text-white-50 mb-0">Bogotá, Colombia<br>© Studio Lemlich. Todos los derechos reservados.</p>
+    </section>
+    <nav aria-label="Páginas">
+      <h2 class="h6 text-uppercase small">Páginas</h2>
+      <ul class="list-unstyled small">
+        <li><a href="servicios.html">Servicios</a></li><li><a href="portafolio.html">Portafolio</a></li>
+        <li><a href="nosotros.html">Nosotros</a></li><li><a href="contacto.html">Contacto</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Redes">
+      <h2 class="h6 text-uppercase small">Síguenos</h2>
+      <ul class="list-unstyled small">
+        <li><a href="#">Instagram</a></li><li><a href="#">Facebook</a></li>
+        <li><a href="https://wa.me/573000000000" target="_blank" rel="noopener">WhatsApp</a></li>
+      </ul>
+    </nav>
   </footer>
 
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const pista = document.getElementById("pista");
-      document.querySelectorAll(".flecha").forEach((b) => {
-        b.addEventListener("click", () => {
-          const item = pista.querySelector("article");
-          if (!item) return;
-          const paso = item.offsetWidth + 32;
-          pista.scrollBy({ left: paso * Number(b.dataset.dir), behavior: "smooth" });
-        });
-      });
+  <a class="flotante" href="https://wa.me/573000000000" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">WhatsApp</a>
 
-      let cantidad = 0;
-      const carrito = document.getElementById("carrito");
-      document.querySelectorAll(".agregar").forEach((b) => {
-        b.addEventListener("click", () => {
-          cantidad++;
-          carrito.textContent = "Carrito (" + cantidad + ")";
-        });
-      });
+  <!-- Ventana de cotización: Bootstrap exige estos 3 div (modal > dialog > content) -->
+  <div class="modal fade" id="modalCotizar" tabindex="-1" aria-labelledby="tituloCotizar" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0">
+        <header class="modal-header border-0">
+          <h2 class="modal-title fs-4" id="tituloCotizar">Cotiza tu <em>pedido</em></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </header>
+        <form class="modal-body pb-4 needs-validation" data-cotizar novalidate>
+          <label class="d-block fw-semibold mb-3">Nombre
+            <input class="form-control fw-normal" name="nombre" autocomplete="name" placeholder="Tu nombre o el de tu marca" required>
+            <span class="invalid-feedback fw-normal">Escribe tu nombre.</span>
+          </label>
+          <label class="d-block fw-semibold mb-3">¿Qué quieres confeccionar?
+            <select class="form-select fw-normal" name="prenda">
+              <option>Camisetas</option><option>Vestidos y faldas</option><option>Pantalones</option>
+              <option>Ropa deportiva</option><option>Uniformes o dotación</option><option>Otro</option>
+            </select>
+          </label>
+          <label class="d-block fw-semibold mb-4">Cantidad aproximada
+            <input class="form-control fw-normal" name="cantidad" type="number" min="1" placeholder="Ej: 100" required>
+            <span class="invalid-feedback fw-normal">Escribe una cantidad (mínimo 1).</span>
+          </label>
+          <button class="btn btn-dark w-100 py-2" type="submit">Cotizar por WhatsApp</button>
+        </form>
+      </div>
+    </div>
+  </div>
 
-      const buscador = document.getElementById("buscador");
-      const productos = document.querySelectorAll("#lista-productos .producto");
-      buscador.addEventListener("input", (e) => {
-        const texto = e.target.value.toLowerCase().trim();
-        productos.forEach((p) => {
-          const nombre = p.querySelector(".nombre").textContent.toLowerCase();
-          p.style.display = nombre.includes(texto) ? "" : "none";
-        });
-      });
-
-      document.getElementById("suscribir").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const correo = document.getElementById("correo");
-        const mensaje = document.getElementById("mensaje");
-        const valido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.value.trim());
-        mensaje.className = "mensaje " + (valido ? "ok" : "error");
-        mensaje.textContent = valido ? "¡Gracias! Te escribiremos pronto." : "Escribe un correo válido, como nombre@correo.com.";
-        if (valido) correo.value = "";
-      });
-    });
-  </script>
-
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/app.js"></script>
 </body>
 </html>

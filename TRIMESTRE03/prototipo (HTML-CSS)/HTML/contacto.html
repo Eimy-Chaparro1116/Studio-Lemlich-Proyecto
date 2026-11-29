@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contacto | Studio Lemlich</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="../css/estilos.css" rel="stylesheet">
+</head>
+
+<body>
+  <p class="franja centrado d-flex justify-content-between text-white mb-0 py-1">
+    <span class="d-none d-md-inline">Bogotá, Colombia · Lunes a viernes, 8:00 a.m. a 5:00 p.m.</span>
+    <a href="https://wa.me/573000000000" target="_blank" rel="noopener">WhatsApp +57 300 000 00 00</a>
+  </p>
+
+  <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top centrado">
+    <a class="logo" href="index.html"><small>STUDIO</small>LEMLICH</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="menu">
+      <ul class="navbar-nav mx-auto gap-lg-3">
+        <li class="nav-item"><a class="nav-link" href="index.html">Inicio</a></li>
+        <li class="nav-item"><a class="nav-link" href="servicios.html">Servicios</a></li>
+        <li class="nav-item"><a class="nav-link" href="portafolio.html">Portafolio</a></li>
+        <li class="nav-item"><a class="nav-link" href="nosotros.html">Nosotros</a></li>
+        <li class="nav-item"><a class="nav-link active" href="contacto.html">Contacto</a></li>
+      </ul>
+      <span data-sesion class="me-2"><a class="btn btn-outline-dark btn-sm" href="login.html">Ingresar</a></span>
+      <button class="btn btn-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalCotizar">Cotizar</button>
+    </div>
+  </nav>
+
+  <main>
+    <section class="bg-suave centrado py-5 dos-col align-items-start">
+      <article>
+        <p class="etiqueta mb-2">Cotiza con nosotros</p>
+      <h2 class="display-6 mb-4">Hablemos de <em>tu producción</em></h2>
+        <dl class="row">
+          <dt class="col-sm-3 small text-uppercase text-secondary">Teléfono</dt><dd class="col-sm-9">+57 300 000 00 00</dd>
+          <dt class="col-sm-3 small text-uppercase text-secondary">Correo</dt><dd class="col-sm-9">contacto@lemlich.com</dd>
+          <dt class="col-sm-3 small text-uppercase text-secondary">Ubicación</dt><dd class="col-sm-9">Bogotá, Colombia</dd>
+          <dt class="col-sm-3 small text-uppercase text-secondary">Horario</dt><dd class="col-sm-9">Lunes a viernes, 8:00 a.m. a 5:00 p.m.</dd>
+        </dl>
+      </article>
+      <form class="card card-form p-4 needs-validation" data-cotizar novalidate>
+        <label class="d-block fw-semibold mb-3">Nombre
+            <input class="form-control fw-normal" name="nombre" autocomplete="name" placeholder="Tu nombre o el de tu marca" required>
+            <span class="invalid-feedback fw-normal">Escribe tu nombre.</span>
+          </label>
+          <label class="d-block fw-semibold mb-3">¿Qué quieres confeccionar?
+            <select class="form-select fw-normal" name="prenda">
+              <option>Camisetas</option><option>Vestidos y faldas</option><option>Pantalones</option>
+              <option>Ropa deportiva</option><option>Uniformes o dotación</option><option>Otro</option>
+            </select>
+          </label>
+          <label class="d-block fw-semibold mb-4">Cantidad aproximada
+            <input class="form-control fw-normal" name="cantidad" type="number" min="1" placeholder="Ej: 100" required>
+            <span class="invalid-feedback fw-normal">Escribe una cantidad (mínimo 1).</span>
+          </label>
+          <button class="btn btn-dark w-100 py-2" type="submit">Cotizar por WhatsApp</button>
+      </form>
+    </section>
+
+    <section class="container py-5 faq-grid">
+      <header>
+        <p class="etiqueta mb-2">Resolvemos tus dudas</p>
+        <h2 class="display-6">Preguntas <em>frecuentes</em></h2>
+      </header>
+      <article>
+        <details><summary>¿Cuál es el pedido mínimo?</summary><p>Depende de la prenda y de la cantidad de tallas y colores. Cuéntanos tu idea y te decimos el mínimo para tu caso.</p></details>
+        <details><summary>¿Puedo enviar mi propio diseño?</summary><p>Sí. Trabajamos con tus bocetos, fichas técnicas o una prenda de referencia.</p></details>
+        <details><summary>¿Hacen muestra antes de producir?</summary><p>Sí. Apruebas una muestra física antes de empezar el lote.</p></details>
+        <details><summary>¿Cuánto tarda la producción?</summary><p>Depende de la complejidad y de la cantidad. Te damos un tiempo estimado junto con la cotización.</p></details>
+        <details><summary>¿Hacen bordados o estampados?</summary><p>Sí, bordamos y estampamos logos y diseños sobre tus prendas.</p></details>
+      </article>
+    </section>
+  </main>
+
+  <footer class="pie centrado bg-dark text-white py-5 mt-5">
+    <section>
+      <a class="logo mb-3" href="index.html"><small>STUDIO</small>LEMLICH</a>
+      <p class="small text-white-50 mb-0">Bogotá, Colombia<br>© Studio Lemlich. Todos los derechos reservados.</p>
+    </section>
+    <nav aria-label="Páginas">
+      <h2 class="h6 text-uppercase small">Páginas</h2>
+      <ul class="list-unstyled small">
+        <li><a href="servicios.html">Servicios</a></li><li><a href="portafolio.html">Portafolio</a></li>
+        <li><a href="nosotros.html">Nosotros</a></li><li><a href="contacto.html">Contacto</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Redes">
+      <h2 class="h6 text-uppercase small">Síguenos</h2>
+      <ul class="list-unstyled small">
+        <li><a href="#">Instagram</a></li><li><a href="#">Facebook</a></li>
+        <li><a href="https://wa.me/573000000000" target="_blank" rel="noopener">WhatsApp</a></li>
+      </ul>
+    </nav>
+  </footer>
+
+  <a class="flotante" href="https://wa.me/573000000000" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">WhatsApp</a>
+
+  <!-- Ventana de cotización: Bootstrap exige estos 3 div (modal > dialog > content) -->
+  <div class="modal fade" id="modalCotizar" tabindex="-1" aria-labelledby="tituloCotizar" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0">
+        <header class="modal-header border-0">
+          <h2 class="modal-title fs-4" id="tituloCotizar">Cotiza tu <em>pedido</em></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </header>
+        <form class="modal-body pb-4 needs-validation" data-cotizar novalidate>
+          <label class="d-block fw-semibold mb-3">Nombre
+            <input class="form-control fw-normal" name="nombre" autocomplete="name" placeholder="Tu nombre o el de tu marca" required>
+            <span class="invalid-feedback fw-normal">Escribe tu nombre.</span>
+          </label>
+          <label class="d-block fw-semibold mb-3">¿Qué quieres confeccionar?
+            <select class="form-select fw-normal" name="prenda">
+              <option>Camisetas</option><option>Vestidos y faldas</option><option>Pantalones</option>
+              <option>Ropa deportiva</option><option>Uniformes o dotación</option><option>Otro</option>
+            </select>
+          </label>
+          <label class="d-block fw-semibold mb-4">Cantidad aproximada
+            <input class="form-control fw-normal" name="cantidad" type="number" min="1" placeholder="Ej: 100" required>
+            <span class="invalid-feedback fw-normal">Escribe una cantidad (mínimo 1).</span>
+          </label>
+          <button class="btn btn-dark w-100 py-2" type="submit">Cotizar por WhatsApp</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/app.js"></script>
+</body>
+</html>
