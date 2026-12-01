@@ -1,4 +1,4 @@
-/* Modelo de caja: el ancho incluye relleno (padding) y borde en TODOS los elementos */
+
 *, *::before, *::after { box-sizing: border-box; }
 
 :root {
@@ -15,19 +15,19 @@ em { color: var(--rosa-fuerte); font-weight: 500; }
 .bg-suave { background: var(--suave); }
 
 .btn-primary { --bs-btn-bg: var(--rosa-fuerte); --bs-btn-border-color: var(--rosa-fuerte); --bs-btn-hover-bg: #8f2f54; --bs-btn-hover-border-color: #8f2f54; --bs-btn-active-bg: #8f2f54; --bs-btn-active-border-color: #8f2f54; }
-.btn-dark { --bs-btn-bg: var(--tinta); --bs-btn-border-color: var(--tinta); --bs-btn-hover-bg: var(--rosa-fuerte); --bs-btn-hover-border-color: var(--rosa-fuerte); }
+.btn-dark { --bs-btn-bg: var(--tinta); --bs-btn-border-color: var(--tinta); --bs-btn-hover-bg: var(--tinta); --bs-btn-hover-border-color: var(--rosa-fuerte); }
 .btn { border-radius: 3px; font-weight: 600; }
 
 .franja { background: var(--tinta); font-size: .82rem; }
 .franja a { color: #fff; text-decoration: none; font-weight: 600; }
 .navbar .nav-link { color: var(--tinta); border-bottom: 2px solid transparent; }
-.navbar .nav-link:hover, .navbar .nav-link.active { color: var(--tinta); border-bottom-color: var(--rosa-fuerte); }
+.navbar .nav-link:hover, .navbar .nav-link.active { color: var(--tinta); border-bottom-color: var(--tinta); }
 
 /* Logo apilado */
 .logo { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; font-family: "Bodoni Moda", Georgia, serif; font-size: 1.6rem; letter-spacing: .12em; color: var(--tinta); text-decoration: none; }
-.logo small { margin-bottom: .3rem; font-family: "Hanken Grotesk", sans-serif; font-size: .62rem; font-weight: 600; letter-spacing: .5em; text-transform: uppercase; color: var(--rosa-fuerte); }
+.logo small { margin-bottom: .3rem; font-family: "Hanken Grotesk", sans-serif; font-size: .62rem; font-weight: 600; letter-spacing: .5em; text-transform: uppercase; color: var(--tinta); }
 footer .logo { color: #fff; }
-footer .logo small { color: var(--rosa); }
+footer .logo small { color: var(--linea); }
 
 /* Portada con imagen */
 .hero { position: relative; min-height: 440px; border-radius: 4px; overflow: hidden; background: #d9a8bd url(../img/hero.jpg) center / cover; }
@@ -37,7 +37,7 @@ footer .logo small { color: var(--rosa); }
 .etiqueta { font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: var(--rosa-fuerte); }
 .hero .etiqueta { color: #fff; }
 
-/* Cinta métrica */
+
 .cinta { height: 22px; background:
   repeating-linear-gradient(to right, var(--tinta) 0 1.5px, transparent 1.5px 60px) bottom / 100% 16px no-repeat,
   repeating-linear-gradient(to right, var(--tinta) 0 1px, transparent 1px 12px) bottom / 100% 9px no-repeat,
@@ -56,7 +56,7 @@ footer .logo small { color: var(--rosa); }
 .foto { background: var(--c, var(--rosa)); overflow: hidden; border-radius: 3px; }
 .foto img { width: 100%; height: 100%; object-fit: cover; }
 
-/* Campos con puntada */
+
 .form-control, .form-select { border: 0; border-bottom: 2px dashed var(--linea); border-radius: 0; padding-left: 0; background-color: transparent; box-shadow: none; }
 .form-control:focus, .form-select:focus { border-bottom: 2px solid var(--rosa-fuerte); box-shadow: none; }
 .was-validated .form-control:invalid, .form-control.is-invalid { border-bottom-color: #b00020; }
@@ -74,7 +74,7 @@ footer .logo small { color: var(--rosa); }
 footer a { color: #d6d1d8; text-decoration: none; }
 footer a:hover { color: var(--rosa); text-decoration: underline; }
 
-/* ===== Versión con menos div ===== */
+
 /* Centra el contenido como .container, sin necesitar un div extra */
 .centrado { --ancho: 100%; padding-inline: max(.75rem, calc((100% - var(--ancho)) / 2)); }
 @media (min-width: 576px)  { .centrado { --ancho: 540px; } }
@@ -97,7 +97,7 @@ footer a:hover { color: var(--rosa); text-decoration: underline; }
   .pie > :first-child { grid-column: 1 / -1; }
 }
 
-/* ===== Páginas internas con menos div ===== */
+
 .foto { display: block; aspect-ratio: 4 / 3; margin-bottom: .6rem; }
 .trabajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; padding: 0; margin: 0; list-style: none; }
 .trabajos strong { font-family: var(--bs-body-font-family); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }

@@ -21,12 +21,33 @@ function cerrarSesion() {
   sessionStorage.removeItem(CLAVE_SESION);
 }
 
-// La contraseña no se guarda en texto plano: se guarda su huella (SHA-256).
-async function huella(texto) {
-  if (!window.crypto?.subtle) return texto; // respaldo si el navegador no lo permite
-  const bytes = new TextEncoder().encode(texto);
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
+// La contraseña nunca se guarda en texto plano: se guarda su hash Argon2id
+const MSG_LIBRERIA = "No se pudo cargar la librería de seguridad. Revisa tu conexión a internet.";
+
+function hashear(clave) {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  return hashwasm.argon2id({
+    password: clave,
+    salt: sal,
+    parallelism: 1,
+    iterations: 2,
+    memorySize: 19456, // KiB (~19 MiB), mínimo recomendado por OWASP
+    hashLength: 32,
+    outputType: "encoded", // "$argon2id$v=19$m=19456,t=2,p=1$sal$hash"
+  });
+}
+
+
+async function sha256(texto) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function verificar(clave, usuario) {
+  if (usuario.clave.startsWith("$argon2id$")) {
+    return hashwasm.argon2Verify({ password: clave, hash: usuario.clave });
+  }
+  return usuario.clave === (await sha256(clave));
 }
 
 function mostrar(form, selector, texto) {
@@ -37,13 +58,14 @@ function mostrar(form, selector, texto) {
 }
 
 async function registrar(form) {
+  if (!window.hashwasm) return mostrar(form, "[data-error]", MSG_LIBRERIA);
   const f = form.elements;
   const correo = f.correo.value.trim().toLowerCase();
   const lista = usuarios();
   if (lista.some((u) => u.correo === correo)) {
     return mostrar(form, "[data-error]", "Ese correo ya está registrado. Inicia sesión.");
   }
-  const nuevo = { nombre: f.nombre.value.trim(), correo, clave: await huella(f.clave.value), creado: new Date().toISOString() };
+  const nuevo = { nombre: f.nombre.value.trim(), correo, clave: await hashear(f.clave.value), creado: new Date().toISOString() };
   lista.push(nuevo);
   guardarUsuarios(lista);
   iniciarSesion(nuevo, true);
@@ -54,9 +76,17 @@ async function registrar(form) {
 async function entrar(form) {
   const f = form.elements;
   const correo = f.correo.value.trim().toLowerCase();
-  const usuario = usuarios().find((u) => u.correo === correo);
-  if (!usuario || usuario.clave !== (await huella(f.clave.value))) {
+  const lista = usuarios();
+  const usuario = lista.find((u) => u.correo === correo);
+  if (usuario && usuario.clave.startsWith("$argon2id$") && !window.hashwasm) {
+    return mostrar(form, "[data-error]", MSG_LIBRERIA);
+  }
+  if (!usuario || !(await verificar(f.clave.value, usuario))) {
     return mostrar(form, "[data-error]", "Correo o contraseña incorrectos.");
+  }
+  if (!usuario.clave.startsWith("$argon2id$") && window.hashwasm) {
+    usuario.clave = await hashear(f.clave.value); // actualiza la cuenta vieja
+    guardarUsuarios(lista);
   }
   iniciarSesion(usuario, f.recordar.checked);
   mostrar(form, "[data-ok]", "¡Bienvenida, " + usuario.nombre.split(" ")[0] + "!");
