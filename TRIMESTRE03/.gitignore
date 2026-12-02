@@ -1,0 +1,8 @@
+# Variables de entorno y configuraciones locales
+.env
+.env.local
+
+# Respaldos y archivos temporales locales
+*.bak
+*.sql.bak
+*.log
