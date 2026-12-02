@@ -33,11 +33,6 @@ function hashear(clave) {
   return libreria().hash(clave, COSTO);
 }
 
-// Cuentas creadas antes (con SHA-256) siguen entrando y se actualizan a bcrypt.
-async function sha256(texto) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 async function verificar(clave, usuario) {
   if (esBcrypt(usuario.clave)) return libreria().compare(clave, usuario.clave);
