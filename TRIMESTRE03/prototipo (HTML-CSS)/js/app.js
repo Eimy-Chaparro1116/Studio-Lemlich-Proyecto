@@ -21,33 +21,28 @@ function cerrarSesion() {
   sessionStorage.removeItem(CLAVE_SESION);
 }
 
-// La contraseña nunca se guarda en texto plano: se guarda su hash Argon2id
+// La contraseña nunca se guarda en texto plano: se guarda su hash bcrypt
 const MSG_LIBRERIA = "No se pudo cargar la librería de seguridad. Revisa tu conexión a internet.";
+const COSTO = 10; // 2^10 rondas. Súbelo a 12 para más seguridad (tarda más).
 
+const libreria = () => window.dcodeIO?.bcrypt;
+const esBcrypt = (hash) => /^\$2[aby]\$/.test(hash);
+
+// Devuelve algo como "$2a$10$N9qo8uLOickgx2ZMRZoMye..."
 function hashear(clave) {
-  const sal = crypto.getRandomValues(new Uint8Array(16));
-  return hashwasm.argon2id({
-    password: clave,
-    salt: sal,
-    parallelism: 1,
-    iterations: 2,
-    memorySize: 19456, // KiB (~19 MiB), mínimo recomendado por OWASP
-    hashLength: 32,
-    outputType: "encoded", // "$argon2id$v=19$m=19456,t=2,p=1$sal$hash"
-  });
+  return libreria().hash(clave, COSTO);
 }
 
-
+// Cuentas creadas antes (con SHA-256) siguen entrando y se actualizan a bcrypt.
 async function sha256(texto) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function verificar(clave, usuario) {
-  if (usuario.clave.startsWith("$argon2id$")) {
-    return hashwasm.argon2Verify({ password: clave, hash: usuario.clave });
-  }
-  return usuario.clave === (await sha256(clave));
+  if (esBcrypt(usuario.clave)) return libreria().compare(clave, usuario.clave);
+  if (/^[0-9a-f]{64}$/.test(usuario.clave)) return usuario.clave === (await sha256(clave));
+  return false; // hash de otro algoritmo: vuelve a registrarte
 }
 
 function mostrar(form, selector, texto) {
@@ -58,7 +53,7 @@ function mostrar(form, selector, texto) {
 }
 
 async function registrar(form) {
-  if (!window.hashwasm) return mostrar(form, "[data-error]", MSG_LIBRERIA);
+  if (!libreria()) return mostrar(form, "[data-error]", MSG_LIBRERIA);
   const f = form.elements;
   const correo = f.correo.value.trim().toLowerCase();
   const lista = usuarios();
@@ -78,13 +73,13 @@ async function entrar(form) {
   const correo = f.correo.value.trim().toLowerCase();
   const lista = usuarios();
   const usuario = lista.find((u) => u.correo === correo);
-  if (usuario && usuario.clave.startsWith("$argon2id$") && !window.hashwasm) {
+  if (usuario && esBcrypt(usuario.clave) && !libreria()) {
     return mostrar(form, "[data-error]", MSG_LIBRERIA);
   }
   if (!usuario || !(await verificar(f.clave.value, usuario))) {
     return mostrar(form, "[data-error]", "Correo o contraseña incorrectos.");
   }
-  if (!usuario.clave.startsWith("$argon2id$") && window.hashwasm) {
+  if (!esBcrypt(usuario.clave) && libreria()) {
     usuario.clave = await hashear(f.clave.value); // actualiza la cuenta vieja
     guardarUsuarios(lista);
   }
