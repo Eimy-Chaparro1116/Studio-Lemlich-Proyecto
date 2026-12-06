@@ -10,41 +10,86 @@
 </head>
 
 <body class="bg-suave">
-    <nav class="navbar bg-white border-botton centrado">
-        <a class="logo" href="index.html"><small>STUDIO</small>LEMLICH</a>
-        <span>
-            <a class="btn btn-outline-dark btn-sm" href="index.html">Ver sitio</a>
-            <button class="btn btn-dark btn-sm ms-2" id="salir" type="button">Salir</button>
-        </span>
-    </nav>
+  <nav class="navbar bg-white border-bottom centrado">
+    <a class="logo" href="index.html"><small>STUDIO</small>LEMLICH</a>
+    <span>
+      <a class="btn btn-outline-dark btn-sm" href="index.html">Ver sitio</a>
+      <button class="btn btn-dark btn-sm ms-2" id="salir" type="button">Salir</button>
+    </span>
+  </nav>
 
-    <main class="container py-4">
-        <h1 class="h2 mb-4">Panel de <em>administración</em></h1>
-        <p id="aviso" class="alert alert-danger d-none" role="alert"></p>
+  <main class="container py-4">
+    <h1 class="h2 mb-4">Panel de <em>administración</em></h1>
+    <p id="aviso" class="alert alert-danger d-none" role="alert"></p>
 
-        <ul id="resumen" class="row row-cols-2 row-cols-md-4 g-3 list-unstyled mb-5"></ul>
+    <ul id="resumen" class="row row-cols-2 row-cols-md-5 g-3 list-unstyled mb-4"></ul>
 
-        <section class="mb-5">
-        <h2 class="h4 mb-3">Cotizaciones</h2>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle bg-white mb-0">
-            <thead><tr><th>Fecha</th><th>Nombre</th><th>Prenda</th><th>Cantidad</th><th>Cuenta</th><th>Estado</th><th></th></tr></thead>
-            <tbody id="tabla-cotizaciones"></tbody>
-            </table>
-        </div>
-        </section>
+    <section class="row g-4 mb-5">
+      <article class="col-md-6">
+        <h2 class="h5 mb-3">Cotizaciones por estado</h2>
+        <section id="grafica-estados" class="bg-white p-3 rounded"></section>
+      </article>
+      <article class="col-md-6">
+        <h2 class="h5 mb-3">Prendas más pedidas</h2>
+        <section id="grafica-prendas" class="bg-white p-3 rounded"></section>
+      </article>
+    </section>
 
-        <section>
-        <h2 class="h4 mb-3">Usuarios</h2>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle bg-white mb-0">
-            <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Rol</th><th></th></tr></thead>
-            <tbody id="tabla-usuarios"></tbody>
-            </table>
-        </div>
-        </section>
+    <section class="mb-5">
+      <h2 class="h4 mb-3">Cotizaciones</h2>
+      <p class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <input id="q-cot" class="form-control filtro-texto" type="search" placeholder="Buscar por nombre, prenda o nota" aria-label="Buscar cotizaciones">
+        <select id="f-estado" class="form-select filtro-estado" aria-label="Filtrar por estado">
+          <option value="">Todos los estados</option>
+          <option value="nueva">Nueva</option>
+          <option value="en_proceso">En proceso</option>
+          <option value="cerrada">Cerrada</option>
+        </select>
+        <button id="exportar" class="btn btn-outline-dark" type="button">Exportar a Excel (CSV)</button>
+        <span id="contador-cot" class="small text-secondary ms-auto"></span>
+      </p>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle bg-white mb-0">
+          <thead><tr><th>Fecha</th><th>Nombre</th><th>Prenda</th><th>Cantidad</th><th>Cuenta</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="tabla-cotizaciones"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mb-5">
+      <h2 class="h4 mb-3">Usuarios</h2>
+      <p class="mb-3">
+        <input id="q-usr" class="form-control filtro-texto" type="search" placeholder="Buscar por nombre o correo" aria-label="Buscar usuarios">
+      </p>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle bg-white mb-0">
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Rol</th><th></th></tr></thead>
+          <tbody id="tabla-usuarios"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="h4 mb-1">Registro de actividad</h2>
+      <p class="small text-secondary mb-3">Los últimos 50 cambios hechos desde el panel.</p>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle bg-white mb-0">
+          <thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Detalle</th></tr></thead>
+          <tbody id="tabla-actividad"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
-  <script src="../js/admin.js"></script>
+  <dialog id="dialogo-notas">
+    <h2 class="h5 mb-3" id="notas-titulo">Notas</h2>
+    <textarea id="notas-texto" class="form-control mb-3" rows="5" maxlength="1000" placeholder="Notas internas (solo las ve el equipo)"></textarea>
+    <p class="d-flex justify-content-end gap-2 mb-0">
+      <button id="cancelar-notas" class="btn btn-outline-dark" type="button">Cancelar</button>
+      <button id="guardar-notas" class="btn btn-dark" type="button">Guardar</button>
+    </p>
+  </dialog>
+
+  <script src="js/admin.js"></script>
 </body>
 </html>

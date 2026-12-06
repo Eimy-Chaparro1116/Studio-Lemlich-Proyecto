@@ -118,6 +118,7 @@ details p { color: var(--gris); padding-bottom: 1rem; margin: 0; max-width: 60ch
 @media (max-width: 991px) { .acceso { grid-template-columns: 1fr; } .acceso .lado-foto { display: none; } }
 
 /* panel Administrador */
+
 /* Base */
 .bg-suave { background: var(--suave); }
 h1, h2, .serif { font-family: "Bodoni Moda", Georgia, serif; }
@@ -168,3 +169,14 @@ em { color: var(--rosa-fuerte); font-weight: 500; }
   .table { font-size: .875rem; }
   .form-select-sm { min-width: 7.5rem; }
 }
+
+/* Filtros */
+.filtro-texto { max-width: 280px; }
+.filtro-estado { max-width: 200px; }
+
+/* Ventana de notas (<dialog> nativo) */
+dialog { border: 0; border-radius: 3px; padding: 1.5rem; width: min(92vw, 480px); box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+dialog::backdrop { background: rgba(29, 27, 32, .55); }
+
+/* Barras de las gráficas */
+.progress { --bs-progress-height: .6rem; --bs-progress-bg: var(--suave); }
