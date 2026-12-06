@@ -116,3 +116,55 @@ details p { color: var(--gris); padding-bottom: 1rem; margin: 0; max-width: 60ch
 .acceso { display: grid; grid-template-columns: 7fr 5fr; min-height: 100vh; }
 .acceso > section { width: min(100%, 420px); margin: auto; padding: 3rem 1.5rem; }
 @media (max-width: 991px) { .acceso { grid-template-columns: 1fr; } .acceso .lado-foto { display: none; } }
+
+/* panel Administrador */
+/* Base */
+.bg-suave { background: var(--suave); }
+h1, h2, .serif { font-family: "Bodoni Moda", Georgia, serif; }
+h2 { font-weight: 500; }
+em { color: var(--rosa-fuerte); font-weight: 500; }
+
+/* Barra superior: centra el contenido como .container, sin div extra */
+.centrado { --ancho: 100%; padding-inline: max(.75rem, calc((100% - var(--ancho)) / 2)); }
+@media (min-width: 576px)  { .centrado { --ancho: 540px; } }
+@media (min-width: 768px)  { .centrado { --ancho: 720px; } }
+@media (min-width: 992px)  { .centrado { --ancho: 960px; } }
+@media (min-width: 1200px) { .centrado { --ancho: 1140px; } }
+@media (min-width: 1400px) { .centrado { --ancho: 1320px; } }
+
+/* Logo apilado */
+.logo { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; font-family: "Bodoni Moda", Georgia, serif; font-size: 1.6rem; letter-spacing: .12em; color: var(--tinta); text-decoration: none; }
+.logo small { margin-bottom: .3rem; font-family: "Hanken Grotesk", sans-serif; font-size: .62rem; font-weight: 600; letter-spacing: .5em; text-transform: uppercase; color: var(--rosa-fuerte); }
+
+/* Botones */
+.btn { border-radius: 3px; font-weight: 600; }
+.btn-dark { --bs-btn-bg: var(--tinta); --bs-btn-border-color: var(--tinta); --bs-btn-hover-bg: var(--rosa-fuerte); --bs-btn-hover-border-color: var(--rosa-fuerte); }
+
+/* Tarjetas del resumen (#resumen se llena desde admin.js) */
+#resumen p { border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+
+/* Tablas */
+.table-responsive { border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); background: #fff; }
+.table > thead th {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--gris);
+  white-space: nowrap;
+  border-bottom: 2px solid var(--tinta);
+}
+.table > tbody td { border-color: var(--linea); }
+
+/* Selectores de estado y de rol */
+.form-select-sm { min-width: 9rem; border-radius: 3px; }
+.form-select:focus { border-color: var(--rosa-fuerte); box-shadow: 0 0 0 .2rem rgba(180, 66, 107, .2); }
+
+/* Aviso de errores */
+#aviso { border-radius: 3px; }
+
+/* Celular */
+@media (max-width: 767px) {
+  .table { font-size: .875rem; }
+  .form-select-sm { min-width: 7.5rem; }
+}

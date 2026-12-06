@@ -40,6 +40,7 @@ async function verificar(clave, usuario) {
   return false; // hash de otro algoritmo: vuelve a registrarte
 }
 
+
 function mostrar(form, selector, texto) {
   const el = form.querySelector(selector);
   if (!el) return;
@@ -128,4 +129,23 @@ document.querySelectorAll("[data-ver]").forEach((boton) => {
     campos.forEach((c) => (c.type = oculto ? "text" : "password"));
     boton.textContent = oculto ? "Ocultar" : "Mostrar";
   });
+});
+
+// caracteres clave
+const inputPassword = document.getElementById('clave');
+const mensajeError = document.getElementById('error-password');
+
+// Expresión regular: Mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 símbolo
+const regexPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+
+inputPassword.addEventListener('input', () => {
+  const valor = inputPassword.value;
+
+  if (regexPassword.test(valor)) {
+    mensajeError.textContent = ''; // Borra el error si cumple
+    inputPassword.setCustomValidity(''); // Permite enviar el formulario
+  } else {
+    mensajeError.textContent = 'Debe tener mínimo 8 caracteres, una mayúscula, una minúscula, un número y un símbolo (@$!%*?&).';
+    inputPassword.setCustomValidity('Contraseña inválida'); // Bloquea el envío del form nativo
+  }
 });

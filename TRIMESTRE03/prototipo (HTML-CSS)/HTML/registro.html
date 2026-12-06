@@ -27,9 +27,9 @@
         </label>
         <label class="d-block fw-semibold" for="clave">Contraseña</label>
         <p class="input-group has-validation mb-4">
-          <input class="form-control fw-normal" type="password" id="clave" name="clave" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required minlength="8">
+          <input type="form-control fw-normal" type="password" id="clave" name="clave" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required minlength="8">
         <button class="btn btn-link text-dark" type="button" data-ver="#clave, #clave2">Mostrar</button>
-          <span class="invalid-feedback">Escribe tu contraseña (mínimo 8 caracteres).</span>
+          <small id="error-password" style="color: red;"></small>
         </p>
         <label class="d-block fw-semibold mb-4">Repite la contraseña
           <input class="form-control fw-normal" type="password" id="clave2" name="clave2" autocomplete="new-password" placeholder="Igual a la anterior" data-igual="#clave" required>
