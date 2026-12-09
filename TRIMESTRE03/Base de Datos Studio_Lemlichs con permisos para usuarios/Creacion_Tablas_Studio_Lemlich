@@ -1,1 +1,264 @@
-Prueba
+DROP DATABASE IF EXISTS StudioLemlichDB;
+CREATE DATABASE IF NOT EXISTS StudioLemlichDB;
+USE StudioLemlichDB;
+
+-- =====================================================================
+-- GESTIÓN DE USUARIOS
+-- =====================================================================
+
+CREATE TABLE rol (
+    id_rol INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(45) NOT NULL,
+    descripcion VARCHAR(100),
+    PRIMARY KEY (id_rol)
+);
+
+CREATE TABLE usuario (
+    id_usuario INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(50) NOT NULL,
+    apellido VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL,
+    contrasena VARCHAR(255) NOT NULL,
+    activo VARCHAR(15) NOT NULL DEFAULT 'Activo',
+    telefono VARCHAR(20),
+    fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_rol INT NOT NULL,
+    PRIMARY KEY (id_usuario),
+    FOREIGN KEY (id_rol) REFERENCES rol (id_rol)
+);
+
+CREATE TABLE direccion (
+    id_direccion INT NOT NULL AUTO_INCREMENT,
+    calle VARCHAR(100) NOT NULL,
+    ciudad VARCHAR(50) NOT NULL DEFAULT 'Bogotá',
+    barrio VARCHAR(50),
+    codigo_postal VARCHAR(20),
+    telefono_contacto VARCHAR(20),
+    id_usuario INT NOT NULL,
+    PRIMARY KEY (id_direccion),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+CREATE TABLE sesion_usuario (
+    id_sesion INT NOT NULL AUTO_INCREMENT,
+    token VARCHAR(255) NOT NULL,
+    fecha_inicio DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_expiracion DATETIME NOT NULL,
+    ip VARCHAR(45),
+    dispositivo VARCHAR(100),
+    activo VARCHAR(10) NOT NULL DEFAULT 'Si',
+    id_usuario INT NOT NULL,
+    PRIMARY KEY (id_sesion),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+-- =====================================================================
+-- CATÁLOGO DE PRENDAS, SERVICIOS Y TARIFAS
+-- =====================================================================
+
+CREATE TABLE tipo_prenda (
+    id_tipo_prenda INT NOT NULL AUTO_INCREMENT,
+    nombre VARCHAR(50) NOT NULL,
+    descripcion VARCHAR(150),
+    activo VARCHAR(10) NOT NULL DEFAULT 'Si',
+    PRIMARY KEY (id_tipo_prenda)
+);
+
+CREATE TABLE tipo_servicio (
+    id_tipo_servicio INT NOT NULL AUTO_INCREMENT,
+    nombre_servicio VARCHAR(50) NOT NULL,
+    descripcion VARCHAR(150),
+    categoria VARCHAR(20) NOT NULL,
+    activo VARCHAR(10) NOT NULL DEFAULT 'Si',
+    PRIMARY KEY (id_tipo_servicio)
+);
+
+CREATE TABLE tarifa_servicio (
+    id_tarifa_servicio INT NOT NULL AUTO_INCREMENT,
+    precio INT NOT NULL,
+    activo VARCHAR(10) NOT NULL DEFAULT 'Si',
+    id_tipo_servicio INT NOT NULL,
+    id_tipo_prenda INT NOT NULL,
+    PRIMARY KEY (id_tarifa_servicio),
+    FOREIGN KEY (id_tipo_servicio) REFERENCES tipo_servicio (id_tipo_servicio),
+    FOREIGN KEY (id_tipo_prenda) REFERENCES tipo_prenda (id_tipo_prenda)
+);
+
+CREATE TABLE parametro_sistema (
+    id_parametro INT NOT NULL AUTO_INCREMENT,
+    clave VARCHAR(50) NOT NULL,
+    valor INT NOT NULL,
+    descripcion VARCHAR(150),
+    PRIMARY KEY (id_parametro)
+);
+
+-- =====================================================================
+-- ÓRDENES Y PRENDAS
+-- =====================================================================
+
+CREATE TABLE orden_servicio (
+    id_orden_servicio INT NOT NULL AUTO_INCREMENT,
+    tipo_orden VARCHAR(20) NOT NULL DEFAULT 'Arreglo',
+    canal_registro VARCHAR(20) NOT NULL,
+    modalidad_ingreso VARCHAR(20) NOT NULL,
+    modalidad_entrega VARCHAR(20),
+    estado VARCHAR(30) NOT NULL DEFAULT 'Cotizada',
+    fecha_solicitud DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_entrega_pactada DATE,
+    fecha_entrega_real DATETIME,
+    observaciones VARCHAR(255),
+    id_usuario INT NOT NULL,
+    PRIMARY KEY (id_orden_servicio),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+CREATE TABLE prenda (
+    id_prenda INT NOT NULL AUTO_INCREMENT,
+    descripcion VARCHAR(150) NOT NULL,
+    color VARCHAR(30),
+    id_orden_servicio INT NOT NULL,
+    id_tipo_prenda INT NOT NULL,
+    id_tipo_servicio INT NOT NULL,
+    PRIMARY KEY (id_prenda),
+    FOREIGN KEY (id_orden_servicio) REFERENCES orden_servicio (id_orden_servicio),
+    FOREIGN KEY (id_tipo_prenda) REFERENCES tipo_prenda (id_tipo_prenda),
+    FOREIGN KEY (id_tipo_servicio) REFERENCES tipo_servicio (id_tipo_servicio)
+);
+
+CREATE TABLE foto_prenda (
+    id_foto_prenda INT NOT NULL AUTO_INCREMENT,
+    url_foto VARCHAR(255) NOT NULL,
+    fecha_carga DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_prenda INT NOT NULL,
+    PRIMARY KEY (id_foto_prenda),
+    FOREIGN KEY (id_prenda) REFERENCES prenda (id_prenda)
+);
+
+CREATE TABLE medida_prenda (
+    id_medida_prenda INT NOT NULL AUTO_INCREMENT,
+    nombre_medida VARCHAR(50) NOT NULL,
+    valor_cm DECIMAL(5,1) NOT NULL,
+    id_prenda INT NOT NULL,
+    PRIMARY KEY (id_medida_prenda),
+    FOREIGN KEY (id_prenda) REFERENCES prenda (id_prenda)
+);
+
+CREATE TABLE revision_prenda (
+    id_revision INT NOT NULL AUTO_INCREMENT,
+    tipo_revision VARCHAR(20) NOT NULL,
+    cumple VARCHAR(5) NOT NULL,
+    observaciones VARCHAR(255),
+    fecha_revision DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_prenda INT NOT NULL,
+    id_usuario INT NOT NULL,
+    PRIMARY KEY (id_revision),
+    FOREIGN KEY (id_prenda) REFERENCES prenda (id_prenda),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+-- =====================================================================
+-- COTIZACIÓN Y PAGOS
+-- =====================================================================
+
+CREATE TABLE cotizacion (
+    id_cotizacion INT NOT NULL AUTO_INCREMENT,
+    numero_version INT NOT NULL DEFAULT 1,
+    valor_total INT NOT NULL,
+    porcentaje_anticipo DECIMAL(5,2) NOT NULL DEFAULT 50.00,
+    valor_anticipo INT NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'Pendiente',
+    motivo VARCHAR(150),
+    fecha_cotizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_respuesta DATETIME,
+    id_orden_servicio INT NOT NULL,
+    PRIMARY KEY (id_cotizacion),
+    FOREIGN KEY (id_orden_servicio) REFERENCES orden_servicio (id_orden_servicio)
+);
+
+CREATE TABLE detalle_cotizacion (
+    id_detalle_cotizacion INT NOT NULL AUTO_INCREMENT,
+    precio INT NOT NULL,
+    id_cotizacion INT NOT NULL,
+    id_prenda INT NOT NULL,
+    id_tarifa_servicio INT NOT NULL,
+    PRIMARY KEY (id_detalle_cotizacion),
+    FOREIGN KEY (id_cotizacion) REFERENCES cotizacion (id_cotizacion),
+    FOREIGN KEY (id_prenda) REFERENCES prenda (id_prenda),
+    FOREIGN KEY (id_tarifa_servicio) REFERENCES tarifa_servicio (id_tarifa_servicio)
+);
+
+CREATE TABLE pago (
+    id_pago INT NOT NULL AUTO_INCREMENT,
+    tipo_pago VARCHAR(20) NOT NULL,
+    monto INT NOT NULL,
+    fecha_pago DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado VARCHAR(20) NOT NULL DEFAULT 'Pendiente',
+    metodo_pago VARCHAR(20) NOT NULL,
+    referencia_externa VARCHAR(50),
+    id_orden_servicio INT NOT NULL,
+    PRIMARY KEY (id_pago),
+    FOREIGN KEY (id_orden_servicio) REFERENCES orden_servicio (id_orden_servicio)
+);
+
+-- =====================================================================
+-- CAPA 5. LOGÍSTICA DE ENVÍOS
+-- =====================================================================
+
+CREATE TABLE envio (
+    id_envio INT NOT NULL AUTO_INCREMENT,
+    sentido VARCHAR(20) NOT NULL,
+    empresa_transportadora VARCHAR(50),
+    numero_guia VARCHAR(50),
+    nombre_repartidor VARCHAR(100),
+    costo_envio INT NOT NULL DEFAULT 0,
+    estado VARCHAR(20) NOT NULL DEFAULT 'Pendiente',
+    fecha_envio DATETIME,
+    fecha_entrega DATETIME,
+    id_orden_servicio INT NOT NULL,
+    id_direccion INT NOT NULL,
+    PRIMARY KEY (id_envio),
+    FOREIGN KEY (id_orden_servicio) REFERENCES orden_servicio (id_orden_servicio),
+    FOREIGN KEY (id_direccion) REFERENCES direccion (id_direccion)
+);
+
+-- =====================================================================
+-- SEGUIMIENTO, ADMINISTRACIÓN Y AUDITORÍA
+-- =====================================================================
+
+CREATE TABLE historial_estado_orden (
+    id_historial INT NOT NULL AUTO_INCREMENT,
+    estado_anterior VARCHAR(30),
+    estado_nuevo VARCHAR(30) NOT NULL,
+    fecha_cambio DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    observacion VARCHAR(150),
+    id_orden_servicio INT NOT NULL,
+    id_usuario INT,
+    PRIMARY KEY (id_historial),
+    FOREIGN KEY (id_orden_servicio) REFERENCES orden_servicio (id_orden_servicio),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+CREATE TABLE auditoria (
+    id_auditoria INT NOT NULL AUTO_INCREMENT,
+    tabla_afectada VARCHAR(50) NOT NULL,
+    accion VARCHAR(20) NOT NULL,
+    registro_id INT,
+    datos_anteriores TEXT,
+    datos_nuevos TEXT,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ip_origen VARCHAR(45),
+    id_usuario INT,
+    PRIMARY KEY (id_auditoria),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
+
+CREATE TABLE log_sistema (
+    id_log INT NOT NULL AUTO_INCREMENT,
+    nivel VARCHAR(15) NOT NULL,
+    modulo VARCHAR(50),
+    mensaje TEXT NOT NULL,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_usuario INT,
+    PRIMARY KEY (id_log),
+    FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+);
