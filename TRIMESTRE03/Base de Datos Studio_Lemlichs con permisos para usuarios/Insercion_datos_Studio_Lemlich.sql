@@ -1,10 +1,6 @@
 USE StudioLemlichDB;
 
--- Roles del sistema
-INSERT INTO rol (nombre, descripcion) VALUES
-('Admin', 'Control total del sistema y usuarios'),
-('Cliente', 'Comprador registrado de la tienda'),
-('Artesana', 'Gestión de productos confeccionados y taller');
+
 
 -- Artesanas encargadas de la elaboración
 INSERT INTO artesana (nombre_completo, biografia_corta) VALUES
