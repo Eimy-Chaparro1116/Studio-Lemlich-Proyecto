@@ -1,0 +1,277 @@
+USE StudioLemlichDB;
+
+-- =====================================================================
+-- PARTE 1: SENTENCIAS DDL (Definición de estructura - 5 sentencias)
+-- =====================================================================
+
+-- DDL 1. Crear tabla temporal de seguimiento de pruebas de taller
+-- Contexto: Crea una tabla auxiliar para registrar pruebas técnicas del
+-- taller sobre prendas o revisiones sin alterar las tablas principales.
+-- Permite validar procesos operativos antes de incorporarlos al modelo
+-- definitivo de Studio Lemlich. Incluye llave foránea hacia prenda para
+-- mantener coherencia con las prendas ya insertadas en el sistema.
+CREATE TABLE prueba_revision_aux (
+    id_prueba_aux INT NOT NULL AUTO_INCREMENT,
+    nota_prueba VARCHAR(255) NOT NULL,
+    fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_prenda INT NOT NULL,
+    PRIMARY KEY (id_prueba_aux),
+    FOREIGN KEY (id_prenda) REFERENCES prenda (id_prenda)
+);
+
+-- DDL 2. Agregar columna de zona en direccion para despachos en Bogotá
+-- Contexto: Añade el campo zona a la tabla direccion para agrupar los
+-- barrios de Bogotá (como Chicó, Usaquén, Cedritos o Modelia) en rutas
+-- de entrega o recogida. Facilita al personal de logística organizar los
+-- recorridos del taller y los repartidores. Mantiene las columnas y datos
+-- existentes sin pérdida de información.
+ALTER TABLE direccion
+ADD COLUMN zona VARCHAR(40) NULL;
+
+-- DDL 3. Modificar longitud de observaciones en orden_servicio
+-- Contexto: Amplía el tamaño del campo observaciones en orden_servicio
+-- de 255 a 400 caracteres para conservar notas más detalladas sobre
+-- revisiones, ajustes de cotización o devoluciones de anticipo. Evita
+-- truncamientos cuando se documentan casos especiales de prendas.
+-- Es una modificación directa y segura sobre la columna existente.
+ALTER TABLE orden_servicio
+MODIFY COLUMN observaciones VARCHAR(400);
+
+-- DDL 4. Crear índice para búsquedas por sentido y estado en envio
+-- Contexto: Crea un índice sobre las columnas sentido y estado de envio
+-- para agilizar la consulta de despachos de Ingreso o Entrega que estén
+-- Pendientes, En camino o Entregados. Mejora el rendimiento operativo
+-- cuando se revisan guías de Coordinadora o entregas a domicilio.
+-- Ayuda a mantener respuestas rápidas en la gestión logística.
+CREATE INDEX idx_envio_sentido_estado
+ON envio (sentido, estado);
+
+-- DDL 5. Eliminar tabla auxiliar prueba_revision_aux
+-- Contexto: Elimina la tabla auxiliar prueba_revision_aux una vez que se
+-- concluyen las pruebas de esquema y se decide no conservarla. Permite
+-- dejar la estructura de la base de datos limpia y fiel al modelo de
+-- Studio Lemlich. Evita tablas sobrantes que no forman parte del flujo.
+DROP TABLE prueba_revision_aux;
+
+
+-- =====================================================================
+-- PARTE 2: SENTENCIAS DML (Manipulación de datos - 8 sentencias)
+-- =====================================================================
+
+-- DML 1. Insertar una nueva prenda en la orden 24 (cotizada)
+-- Contexto: Agrega una segunda prenda a la orden 24 (registrada de forma
+-- virtual con ingreso por taller) para probar un pedido con múltiples
+-- prendas. Permite asociar un tipo de prenda y un tipo de servicio del
+-- catálogo vigente en Studio Lemlich. Mantiene la relación directa con la
+-- orden de servicio correspondiente.
+INSERT INTO prenda (descripcion, color, id_orden_servicio, id_tipo_prenda, id_tipo_servicio)
+VALUES ('Pantalón casual para ajuste de largo', 'Beige', 24, 1, 1);
+
+-- DML 2. Insertar una medida en centímetros para la nueva prenda de la orden 24
+-- Contexto: Registra la medida de largo total en centímetros para la prenda
+-- recién añadida a la orden 24. Es un dato necesario para los registros
+-- virtuales y ayuda al taller a tener referencia exacta del ajuste.
+-- Conserva la integridad referencial hacia la tabla prenda.
+INSERT INTO medida_prenda (nombre_medida, valor_cm, id_prenda)
+VALUES ('Largo total', 96.5, 33);
+
+-- DML 3. Actualizar el parámetro de días límite de abandono
+-- Contexto: Actualiza el valor del parámetro dias_limite_abandono en
+-- parametro_sistema para ajustar la política de prendas listas sin
+-- reclamar. Centraliza la regla de negocio en un solo lugar para que
+-- todo el sistema consulte el valor actualizado. Evita cambiar este
+-- criterio de forma dispersa en distintas partes de la aplicación.
+UPDATE parametro_sistema
+SET valor = 35
+WHERE clave = 'dias_limite_abandono';
+
+-- DML 4. Actualizar la observación y estado de la orden 24 tras anticipo
+-- Contexto: Actualiza el estado de la orden 24 a Anticipo pagado y registra
+-- una observación aclaratoria una vez confirmado el pago por Nequi.
+-- Refleja el avance real del flujo de la orden dentro del taller en
+-- Bogotá. Mantiene coherencia entre el estado de la orden y sus pagos.
+UPDATE orden_servicio
+SET estado = 'Anticipo pagado',
+    observaciones = 'Anticipo del 50% confirmado por Nequi'
+WHERE id_orden_servicio = 24;
+
+-- DML 5. Actualizar el estado de una sesión activa del 9 de diciembre de 2026
+-- Contexto: Marca como inactiva una sesión de usuario cuando el usuario
+-- cierra sesión o finaliza su conexión en la plataforma web. Ayuda a
+-- mantener el control de acceso actualizado sobre las sesiones abiertas.
+-- Solo modifica el registro correspondiente al token indicado.
+UPDATE sesion_usuario
+SET activo = 'No'
+WHERE id_sesion = 2;
+
+-- DML 6. Eliminar un registro de log de prueba específico
+-- Contexto: Elimina un registro puntual de log_sistema correspondiente a
+-- una prueba o evento ya revisado por administración. Sirve para limpiar
+-- entradas específicas sin borrar el resto del historial técnico.
+-- Mantiene intactos los demás registros de auditoría y logs.
+DELETE FROM log_sistema
+WHERE id_log = 17;
+
+-- DML 7. Eliminar una fotografía específica de prenda
+-- Contexto: Borra un registro puntual de foto_prenda cuando se cargó una
+-- imagen duplicada o no requerida al registrar una prenda. Ayuda a que el
+-- personal del taller revise únicamente las fotos válidas de cada prenda.
+-- Se ejecuta sobre el identificador exacto de la fotografía.
+DELETE FROM foto_prenda
+WHERE id_foto_prenda = 65;
+
+-- DML 8. Eliminar una dirección adicional sin envíos asociados
+-- Contexto: Elimina una dirección guardada de un usuario cuando ya no se
+-- utiliza y no tiene registros relacionados en la tabla envio. Permite
+-- mantener limpias las direcciones en Bogotá sin afectar el historial
+-- logístico existente. Verifica que no esté referenciada en envios.
+DELETE FROM direccion
+WHERE id_direccion = 18
+  AND id_direccion NOT IN (
+      SELECT id_direccion
+      FROM envio
+  );
+
+
+-- =====================================================================
+-- PARTE 3: SENTENCIAS DQL (Consultas de selección - 7 sentencias)
+-- =====================================================================
+
+-- DQL 1. Consultar tarifas activas con precio formateado en pesos
+-- Contexto: Muestra el catálogo activo de prendas y servicios junto con su
+-- precio formateado como $15.000 para una presentación clara en pantalla
+-- o reportes. Permite a los clientes y al taller verificar el valor de
+-- cada combinación de prenda y servicio antes de cotizar. Facilita la
+-- lectura de montos sin recortes ni decimales innecesarios.
+SELECT
+    tipo_prenda.nombre AS prenda,
+    tipo_servicio.nombre_servicio AS servicio,
+    tipo_servicio.categoria,
+    CONCAT('$', REPLACE(FORMAT(tarifa_servicio.precio, 0), ',', '.')) AS precio_formateado
+FROM tarifa_servicio
+JOIN tipo_prenda ON tarifa_servicio.id_tipo_prenda = tipo_prenda.id_tipo_prenda
+JOIN tipo_servicio ON tarifa_servicio.id_tipo_servicio = tipo_servicio.id_tipo_servicio
+WHERE tarifa_servicio.activo = 'Si'
+ORDER BY tipo_prenda.nombre, tipo_servicio.nombre_servicio;
+
+-- DQL 2. Consultar órdenes de servicio con datos del cliente y estado
+-- Contexto: Lista las órdenes registradas en el sistema junto con el nombre,
+-- apellido y correo del cliente que las solicitó. Permite al personal del
+-- taller y al administrador ver el tipo de orden, canal, modalidad y
+-- estado actual de cada pedido. Ayuda a controlar las fechas pactadas y
+-- reales de entrega en Bogotá.
+SELECT
+    orden_servicio.id_orden_servicio,
+    usuario.nombre,
+    usuario.apellido,
+    usuario.email,
+    orden_servicio.tipo_orden,
+    orden_servicio.canal_registro,
+    orden_servicio.modalidad_ingreso,
+    orden_servicio.estado,
+    orden_servicio.fecha_solicitud,
+    orden_servicio.fecha_entrega_pactada,
+    orden_servicio.fecha_entrega_real
+FROM orden_servicio
+JOIN usuario ON orden_servicio.id_usuario = usuario.id_usuario
+ORDER BY orden_servicio.id_orden_servicio;
+
+-- DQL 3. Consultar prendas de cada orden con su tipo y servicio
+-- Contexto: Detalla cada prenda registrada dentro de cada orden de servicio,
+-- mostrando su descripción, color, tipo de prenda y servicio asignado. Es
+-- especialmente útil cuando una orden incluye varias prendas, como en los
+-- pedidos con múltiples ítems del taller. Ayuda a organizar la recepción y
+-- el trabajo de arreglo o confección.
+SELECT
+    orden_servicio.id_orden_servicio,
+    prenda.id_prenda,
+    prenda.descripcion,
+    prenda.color,
+    tipo_prenda.nombre AS tipo_prenda,
+    tipo_servicio.nombre_servicio
+FROM prenda
+JOIN orden_servicio ON prenda.id_orden_servicio = orden_servicio.id_orden_servicio
+JOIN tipo_prenda ON prenda.id_tipo_prenda = tipo_prenda.id_tipo_prenda
+JOIN tipo_servicio ON prenda.id_tipo_servicio = tipo_servicio.id_tipo_servicio
+ORDER BY orden_servicio.id_orden_servicio, prenda.id_prenda;
+
+-- DQL 4. Consultar cotizaciones con valor total y anticipo formateados
+-- Contexto: Muestra las versiones de cotización de cada orden con su estado,
+-- motivo, valor total y valor del anticipo formateados como $12.000.
+-- Permite revisar tanto cotizaciones iniciales como versiones ajustadas
+-- cuando una prenda no coincide o presenta daño adicional. Brinda
+-- claridad sobre el anticipo del 50% en órdenes virtuales.
+SELECT
+    cotizacion.id_cotizacion,
+    orden_servicio.id_orden_servicio,
+    cotizacion.numero_version,
+    cotizacion.estado,
+    CONCAT('$', REPLACE(FORMAT(cotizacion.valor_total, 0), ',', '.')) AS valor_total_formateado,
+    CONCAT('$', REPLACE(FORMAT(cotizacion.valor_anticipo, 0), ',', '.')) AS valor_anticipo_formateado,
+    cotizacion.motivo
+FROM cotizacion
+JOIN orden_servicio ON cotizacion.id_orden_servicio = orden_servicio.id_orden_servicio
+ORDER BY orden_servicio.id_orden_servicio, cotizacion.numero_version;
+
+-- DQL 5. Consultar pagos completados con monto formateado y método
+-- Contexto: Consulta los pagos completados registrados por Nequi o Efectivo,
+-- indicando si corresponden a anticipo, saldo o devolución, junto con su
+-- referencia externa. Presenta cada monto formateado con signo peso y
+-- punto de miles para facilitar el control de caja. Permite verificar los
+-- cobros y devoluciones asociados a cada orden.
+SELECT
+    pago.id_pago,
+    orden_servicio.id_orden_servicio,
+    pago.tipo_pago,
+    pago.metodo_pago,
+    pago.referencia_externa,
+    CONCAT('$', REPLACE(FORMAT(pago.monto, 0), ',', '.')) AS monto_formateado,
+    pago.fecha_pago
+FROM pago
+JOIN orden_servicio ON pago.id_orden_servicio = orden_servicio.id_orden_servicio
+WHERE pago.estado = 'Completado'
+ORDER BY pago.fecha_pago DESC;
+
+-- DQL 6. Consultar envíos en Bogotá con dirección y costo formateado
+-- Contexto: Muestra los envíos de Ingreso y Entrega registrados en Bogotá,
+-- incluyendo transportadora (como Coordinadora), número de guía,
+-- repartidor, barrio, dirección y costo formateado como $12.000. Ayuda a
+-- supervisar los paquetes en tránsito, entregados o pendientes. Facilita
+-- el seguimiento logístico de cada orden de servicio.
+SELECT
+    envio.id_envio,
+    orden_servicio.id_orden_servicio,
+    envio.sentido,
+    envio.empresa_transportadora,
+    envio.numero_guia,
+    envio.nombre_repartidor,
+    envio.estado,
+    direccion.barrio,
+    direccion.calle,
+    CONCAT('$', REPLACE(FORMAT(envio.costo_envio, 0), ',', '.')) AS costo_envio_formateado
+FROM envio
+JOIN orden_servicio ON envio.id_orden_servicio = orden_servicio.id_orden_servicio
+JOIN direccion ON envio.id_direccion = direccion.id_direccion
+ORDER BY envio.id_envio;
+
+-- DQL 7. Consultar revisiones de prendas con su orden y usuario revisor
+-- Contexto: Permite consultar las revisiones de Recepcion y Final de cada
+-- prenda, indicando si cumplieron o no, las observaciones registradas, la
+-- fecha y quién realizó la revisión. Es clave para identificar prendas que
+-- requirieron cotización ajustada o que volvieron a arreglo. Apoya el
+-- control de calidad del taller antes de entregar la prenda.
+SELECT
+    revision_prenda.id_revision,
+    orden_servicio.id_orden_servicio,
+    prenda.id_prenda,
+    prenda.descripcion AS prenda,
+    revision_prenda.tipo_revision,
+    revision_prenda.cumple,
+    revision_prenda.observaciones,
+    revision_prenda.fecha_revision,
+    usuario.nombre AS revisor_nombre
+FROM revision_prenda
+JOIN prenda ON revision_prenda.id_prenda = prenda.id_prenda
+JOIN orden_servicio ON prenda.id_orden_servicio = orden_servicio.id_orden_servicio
+JOIN usuario ON revision_prenda.id_usuario = usuario.id_usuario
+ORDER BY revision_prenda.fecha_revision DESC;
