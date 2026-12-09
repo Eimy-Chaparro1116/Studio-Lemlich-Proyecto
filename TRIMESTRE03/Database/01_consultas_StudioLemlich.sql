@@ -1,20 +1,14 @@
 -- ==========================================================================
---  STUDIO LEMLICH - 20 CONSULTAS DE USO REAL (DQL, DML, TCL y DDL)
+--  STUDIO LEMLICH - 20 CONSULTAS
 --  Motor: MySQL 8.0+   |   Base de datos: StudioLemlichDB
 --
 --  ORDEN RECOMENDADO DE EJECUCIÓN:
 --    1) Creacion_datos_Stulio_Lemlich11.sql
 --    2) Insercion_datos_Studio_Lemlich-111.sql
---    3) ESTE archivo (01_consultas_StudioLemlich.sql)
+--    3) Consultas (01_consultas_StudioLemlich.sql)
 --    4) 02_triggers_StudioLemlich.sql
 --
---  ÍNDICE
---    DQL (consultas):   1 a 12
---    DML (modificación): 13 a 15 y 18
---    TCL (transacciones): 16 y 17
---    DDL (estructura):   19 y 20
---
---  Ejecute cada consulta por separado (no todo el archivo de una vez),
+--  Ejecute cada consulta por separado,
 --  porque algunas modifican datos.
 -- ==========================================================================
 
