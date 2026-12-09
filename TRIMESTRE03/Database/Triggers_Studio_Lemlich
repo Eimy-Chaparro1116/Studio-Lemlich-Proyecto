@@ -1,1 +1,1165 @@
 
+-- =====================================================================
+-- STUDIO LEMLICH
+-- CÓMO IDENTIFICAR AL USUARIO EN LA AUDITORÍA
+-- La base de datos no sabe qué usuario de la página hizo un cambio.
+-- Por eso, antes de modificar datos, la aplicación debe ejecutar:
+--     SET @id_usuario_app = 5;            -- id del usuario que está operando
+--     SET @ip_origen_app = '190.25.10.3'; -- IP desde donde opera
+-- Si no se definen, los triggers guardan NULL en esas columnas.
+--
+-- ORGANIZACIÓN
+--  1 a  4  Usuarios, direcciones y tarifas
+--  5 a  8  Órdenes de servicio (validación, historial y transiciones)
+--  9 a 10  Prendas y revisiones
+-- 11 a 15  Cotizaciones
+-- 16 a 17  Pagos
+-- 18 a 19  Envíos
+-- 20       Protección del historial
+-- =====================================================================
+
+USE StudioLemlichDB;
+
+DELIMITER $$
+
+
+-- =====================================================================
+-- 1. trg_usuario_before_update_proteger_admin
+-- Tabla y momento: BEFORE UPDATE sobre usuario.
+-- Contexto: el administrador es la única persona que puede cambiar
+-- tarifas, parámetros y usuarios. Si la tienda se queda sin ningún
+-- administrador activo, nadie podría volver a gestionar la plataforma.
+-- Qué hace: antes de actualizar un usuario que es administrador activo,
+-- revisa si se le quiere desactivar o cambiar de rol. Si es el último
+-- administrador activo, cancela el cambio con un mensaje de error.
+-- Por qué sirve: evita un bloqueo total del sistema por un error de
+-- digitación o una desactivación accidental desde el panel.
+-- Si hay otro administrador activo, el cambio se permite sin problema.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_usuario_before_update_proteger_admin$$
+CREATE TRIGGER trg_usuario_before_update_proteger_admin
+BEFORE UPDATE ON usuario
+FOR EACH ROW
+BEGIN
+    DECLARE v_id_rol_admin INT;
+    DECLARE v_admins_activos INT;
+
+    SELECT id_rol INTO v_id_rol_admin FROM rol WHERE nombre = 'Admin';
+
+    IF OLD.id_rol = v_id_rol_admin AND OLD.activo = 'Activo' THEN
+        IF NEW.activo <> 'Activo' OR NEW.id_rol <> v_id_rol_admin THEN
+            SELECT COUNT(*) INTO v_admins_activos
+            FROM usuario
+            WHERE id_rol = v_id_rol_admin AND activo = 'Activo';
+
+            IF v_admins_activos <= 1 THEN
+                SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'No se puede desactivar ni cambiar el rol del último administrador activo';
+            END IF;
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 2. trg_usuario_after_update_auditoria
+-- Tabla y momento: AFTER UPDATE sobre usuario.
+-- Contexto: los cambios en una cuenta (correo, teléfono, rol, estado o
+-- contraseña) son sensibles y pueden ser revisados en una auditoría,
+-- por ejemplo cuando un cliente dice que no fue él quien cambió su correo.
+-- Qué hace: compara los valores viejos y nuevos de cada columna y arma
+-- un texto solo con lo que cambió. Lo guarda en la tabla auditoria con
+-- la fecha, la IP y el usuario que operó la aplicación.
+-- La contraseña nunca se guarda: solo se anota que fue modificada.
+-- Por qué sirve: da trazabilidad completa de quién cambió qué y cuándo.
+-- Si no cambió ninguna columna relevante, no inserta nada.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_usuario_after_update_auditoria$$
+CREATE TRIGGER trg_usuario_after_update_auditoria
+AFTER UPDATE ON usuario
+FOR EACH ROW
+BEGIN
+    DECLARE v_antes TEXT;
+    DECLARE v_despues TEXT;
+
+    SET v_antes = '';
+    SET v_despues = '';
+
+    IF NOT (OLD.nombre <=> NEW.nombre) THEN
+        SET v_antes = CONCAT(v_antes, 'nombre=', OLD.nombre, '; ');
+        SET v_despues = CONCAT(v_despues, 'nombre=', NEW.nombre, '; ');
+    END IF;
+    IF NOT (OLD.apellido <=> NEW.apellido) THEN
+        SET v_antes = CONCAT(v_antes, 'apellido=', OLD.apellido, '; ');
+        SET v_despues = CONCAT(v_despues, 'apellido=', NEW.apellido, '; ');
+    END IF;
+    IF NOT (OLD.email <=> NEW.email) THEN
+        SET v_antes = CONCAT(v_antes, 'email=', OLD.email, '; ');
+        SET v_despues = CONCAT(v_despues, 'email=', NEW.email, '; ');
+    END IF;
+    IF NOT (OLD.telefono <=> NEW.telefono) THEN
+        SET v_antes = CONCAT(v_antes, 'telefono=', IFNULL(OLD.telefono, 'sin dato'), '; ');
+        SET v_despues = CONCAT(v_despues, 'telefono=', IFNULL(NEW.telefono, 'sin dato'), '; ');
+    END IF;
+    IF NOT (OLD.activo <=> NEW.activo) THEN
+        SET v_antes = CONCAT(v_antes, 'activo=', OLD.activo, '; ');
+        SET v_despues = CONCAT(v_despues, 'activo=', NEW.activo, '; ');
+    END IF;
+    IF NOT (OLD.id_rol <=> NEW.id_rol) THEN
+        SET v_antes = CONCAT(v_antes, 'id_rol=', OLD.id_rol, '; ');
+        SET v_despues = CONCAT(v_despues, 'id_rol=', NEW.id_rol, '; ');
+    END IF;
+    IF NOT (OLD.contrasena <=> NEW.contrasena) THEN
+        SET v_despues = CONCAT(v_despues, 'contrasena=modificada; ');
+    END IF;
+
+    IF v_despues <> '' THEN
+        INSERT INTO auditoria (tabla_afectada, accion, registro_id, datos_anteriores, datos_nuevos, fecha, ip_origen, id_usuario)
+        VALUES ('usuario', 'UPDATE', OLD.id_usuario, v_antes, v_despues, NOW(), @ip_origen_app, @id_usuario_app);
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 3. trg_direccion_before_insert_ciudad
+-- Tabla y momento: BEFORE INSERT sobre direccion.
+-- Contexto: por ahora el taller solo atiende y envía dentro de Bogotá,
+-- por eso el costo de envío es un valor fijo. Una dirección de otra
+-- ciudad generaría pedidos que el taller no puede entregar.
+-- Qué hace: acepta únicamente Bogotá (con o sin tilde) y la deja escrita
+-- de forma uniforme. También rechaza direcciones de usuarios inactivos
+-- y, si el cliente no escribió teléfono de contacto, usa el de su cuenta.
+-- Por qué sirve: mantiene limpios los datos y evita envíos imposibles.
+-- Cuando el taller abra otras ciudades, solo hay que cambiar esta regla.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_direccion_before_insert_ciudad$$
+CREATE TRIGGER trg_direccion_before_insert_ciudad
+BEFORE INSERT ON direccion
+FOR EACH ROW
+BEGIN
+    DECLARE v_activo VARCHAR(15);
+    DECLARE v_telefono VARCHAR(20);
+
+    SELECT activo, telefono INTO v_activo, v_telefono
+    FROM usuario
+    WHERE id_usuario = NEW.id_usuario;
+
+    IF v_activo <> 'Activo' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Un usuario inactivo no puede registrar direcciones';
+    END IF;
+
+    IF LOWER(TRIM(NEW.ciudad)) NOT IN ('bogotá', 'bogota') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El servicio solo está disponible para direcciones en Bogotá';
+    END IF;
+
+    SET NEW.ciudad = 'Bogotá';
+
+    IF NEW.telefono_contacto IS NULL THEN
+        SET NEW.telefono_contacto = v_telefono;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 4. trg_tarifa_servicio_after_update_auditoria
+-- Tabla y momento: AFTER UPDATE sobre tarifa_servicio.
+-- Contexto: las tarifas son la base de la cotización automática. Si
+-- alguien cambia un precio, todas las cotizaciones nuevas cambian, y el
+-- dueño del taller necesita saber quién lo hizo y cuándo.
+-- Qué hace: cuando cambia el precio o se activa o desactiva una tarifa,
+-- guarda en auditoria el valor anterior y el nuevo, con la fecha, la IP
+-- y el usuario que operó la aplicación.
+-- Por qué sirve: permite explicar diferencias de precio entre
+-- cotizaciones de distintas fechas y detectar cambios no autorizados.
+-- Si el cambio no toca precio ni estado, no registra nada.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_tarifa_servicio_after_update_auditoria$$
+CREATE TRIGGER trg_tarifa_servicio_after_update_auditoria
+AFTER UPDATE ON tarifa_servicio
+FOR EACH ROW
+BEGIN
+    IF OLD.precio <> NEW.precio OR OLD.activo <> NEW.activo THEN
+        INSERT INTO auditoria (tabla_afectada, accion, registro_id, datos_anteriores, datos_nuevos, fecha, ip_origen, id_usuario)
+        VALUES ('tarifa_servicio', 'UPDATE', OLD.id_tarifa_servicio,
+                CONCAT('precio=', OLD.precio, ', activo=', OLD.activo),
+                CONCAT('precio=', NEW.precio, ', activo=', NEW.activo),
+                NOW(), @ip_origen_app, @id_usuario_app);
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 5. trg_orden_servicio_before_insert_validar
+-- Tabla y momento: BEFORE INSERT sobre orden_servicio.
+-- Contexto: es el paso 'Registrar prenda' del proceso. Toda orden nace
+-- cotizada, la solicita un cliente activo y debe tener una forma de
+-- ingreso coherente con el canal por donde se registró.
+-- Qué hace: verifica que quien solicita sea un cliente activo; que una
+-- orden presencial no use 'Paquete'; fuerza el estado inicial 'Cotizada'
+-- y deja vacías la entrega y la fecha real. Si no viene fecha de entrega
+-- pactada, la calcula con los días del parámetro (3 días más si llega
+-- por paquete).
+-- Por qué sirve: nadie puede crear órdenes con estados inventados o
+-- con datos contradictorios, sin importar desde dónde se inserten.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_orden_servicio_before_insert_validar$$
+CREATE TRIGGER trg_orden_servicio_before_insert_validar
+BEFORE INSERT ON orden_servicio
+FOR EACH ROW
+BEGIN
+    DECLARE v_rol VARCHAR(45);
+    DECLARE v_activo VARCHAR(15);
+    DECLARE v_dias INT;
+
+    SELECT rol.nombre, usuario.activo INTO v_rol, v_activo
+    FROM usuario
+    INNER JOIN rol ON rol.id_rol = usuario.id_rol
+    WHERE usuario.id_usuario = NEW.id_usuario;
+
+    IF v_rol <> 'Cliente' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Solo un usuario con rol Cliente puede ser titular de una orden';
+    END IF;
+
+    IF v_activo <> 'Activo' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El cliente está inactivo y no puede solicitar servicios';
+    END IF;
+
+    IF NEW.canal_registro = 'Presencial' AND NEW.modalidad_ingreso = 'Paquete' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Una orden registrada de forma presencial no puede ingresar por paquete';
+    END IF;
+
+    SET NEW.estado = 'Cotizada';
+    SET NEW.modalidad_entrega = NULL;
+    SET NEW.fecha_entrega_real = NULL;
+
+    IF NEW.fecha_solicitud IS NULL THEN
+        SET NEW.fecha_solicitud = NOW();
+    END IF;
+
+    IF NEW.fecha_entrega_pactada IS NULL THEN
+        IF NEW.tipo_orden = 'Arreglo' THEN
+            SELECT valor INTO v_dias FROM parametro_sistema WHERE clave = 'dias_entrega_arreglo';
+        ELSE
+            SELECT valor INTO v_dias FROM parametro_sistema WHERE clave = 'dias_entrega_confeccion';
+        END IF;
+
+        IF NEW.modalidad_ingreso = 'Paquete' THEN
+            SET v_dias = v_dias + 3;
+        END IF;
+
+        SET NEW.fecha_entrega_pactada = DATE_ADD(DATE(NEW.fecha_solicitud), INTERVAL v_dias DAY);
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 6. trg_orden_servicio_after_insert_historial
+-- Tabla y momento: AFTER INSERT sobre orden_servicio.
+-- Contexto: el historial de estados es lo que se muestra al cliente
+-- como seguimiento de su prenda y lo que se revisa en una auditoría.
+-- Debe empezar desde el primer momento de la orden.
+-- Qué hace: apenas se crea una orden, inserta en historial_estado_orden
+-- el primer registro (de ningún estado a 'Cotizada') con la fecha y hora
+-- exactas. Como responsable usa el usuario de la aplicación y, si no
+-- está definido, usa al cliente titular de la orden.
+-- Por qué sirve: ninguna orden queda sin historial, y la fecha de
+-- creación queda guardada aunque alguien cambie la orden después.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_orden_servicio_after_insert_historial$$
+CREATE TRIGGER trg_orden_servicio_after_insert_historial
+AFTER INSERT ON orden_servicio
+FOR EACH ROW
+BEGIN
+    DECLARE v_responsable INT;
+
+    SET v_responsable = @id_usuario_app;
+    IF v_responsable IS NULL THEN
+        SET v_responsable = NEW.id_usuario;
+    END IF;
+
+    INSERT INTO historial_estado_orden (estado_anterior, estado_nuevo, fecha_cambio, observacion, id_orden_servicio, id_usuario)
+    VALUES (NULL, NEW.estado, NOW(),
+            CONCAT('Orden registrada. Canal: ', NEW.canal_registro, '. Ingreso: ', NEW.modalidad_ingreso),
+            NEW.id_orden_servicio, v_responsable);
+END$$
+
+
+-- =====================================================================
+-- 7. trg_orden_servicio_before_update_transicion
+-- Tabla y momento: BEFORE UPDATE sobre orden_servicio.
+-- Contexto: la orden debe seguir el orden del proceso del taller:
+-- cotizar, pagar anticipo, recibir, revisar, arreglar, revisar al final,
+-- avisar, cobrar el saldo y entregar. Saltarse pasos descontrola el
+-- negocio, por ejemplo entregar una prenda sin cobrar el saldo.
+-- Qué hace: cuando cambia el estado, comprueba que el paso sea uno de
+-- los permitidos desde el estado actual y que sea coherente con el canal,
+-- el ingreso y la entrega elegidos. Bloquea cambios en órdenes cerradas
+-- (Entregada, Rechazada, Abandonada) y exige que pasen los días del
+-- parámetro antes de marcar una prenda como abandonada. Al pasar a
+-- 'Entregada' guarda la fecha real de entrega.
+-- Por qué sirve: protege la secuencia del proceso sin depender de la web.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_orden_servicio_before_update_transicion$$
+CREATE TRIGGER trg_orden_servicio_before_update_transicion
+BEFORE UPDATE ON orden_servicio
+FOR EACH ROW
+BEGIN
+    DECLARE v_permitido INT;
+    DECLARE v_dias_limite INT;
+    DECLARE v_fecha_lista DATETIME;
+
+    IF NEW.estado <> OLD.estado THEN
+
+        IF OLD.estado IN ('Entregada', 'Rechazada', 'Abandonada') THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden está cerrada y su estado ya no se puede cambiar';
+        END IF;
+
+        SET v_permitido = 0;
+
+        IF OLD.estado = 'Cotizada' THEN
+            IF NEW.estado = 'Rechazada' THEN
+                SET v_permitido = 1;
+            ELSEIF NEW.estado = 'Anticipo pagado' AND OLD.canal_registro = 'Virtual' THEN
+                SET v_permitido = 1;
+            ELSEIF NEW.estado = 'Recibida' AND OLD.canal_registro = 'Presencial' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Anticipo pagado' THEN
+            IF NEW.estado = 'Prenda en transito' AND OLD.modalidad_ingreso = 'Paquete' THEN
+                SET v_permitido = 1;
+            ELSEIF NEW.estado = 'Recibida' AND OLD.modalidad_ingreso = 'Taller' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Prenda en transito' THEN
+            IF NEW.estado = 'Recibida' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Recibida' THEN
+            IF NEW.estado = 'En revision' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'En revision' THEN
+            IF NEW.estado IN ('En arreglo', 'Cotizacion ajustada') THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Cotizacion ajustada' THEN
+            IF NEW.estado IN ('En arreglo', 'Rechazada') THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'En arreglo' THEN
+            IF NEW.estado = 'En revision final' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'En revision final' THEN
+            IF NEW.estado IN ('En arreglo', 'Lista') THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Lista' THEN
+            IF NEW.estado IN ('Saldo pagado', 'Abandonada') THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Saldo pagado' THEN
+            IF NEW.estado = 'Enviada' AND NEW.modalidad_entrega = 'Domicilio' THEN
+                SET v_permitido = 1;
+            ELSEIF NEW.estado = 'Entregada' AND NEW.modalidad_entrega = 'Recoger' THEN
+                SET v_permitido = 1;
+            END IF;
+        ELSEIF OLD.estado = 'Enviada' THEN
+            IF NEW.estado = 'Entregada' THEN
+                SET v_permitido = 1;
+            END IF;
+        END IF;
+
+        IF v_permitido = 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cambio de estado no permitido para el flujo de la orden';
+        END IF;
+
+        IF NEW.estado = 'Abandonada' THEN
+            SELECT valor INTO v_dias_limite FROM parametro_sistema WHERE clave = 'dias_limite_abandono';
+            SELECT MAX(fecha_cambio) INTO v_fecha_lista
+            FROM historial_estado_orden
+            WHERE id_orden_servicio = OLD.id_orden_servicio AND estado_nuevo = 'Lista';
+
+            IF v_fecha_lista IS NULL OR DATEDIFF(NOW(), v_fecha_lista) < v_dias_limite THEN
+                SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Aún no se cumplen los días límite para declarar la prenda abandonada';
+            END IF;
+        END IF;
+
+        IF NEW.estado = 'Entregada' AND NEW.fecha_entrega_real IS NULL THEN
+            SET NEW.fecha_entrega_real = NOW();
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 8. trg_orden_servicio_after_update_historial
+-- Tabla y momento: AFTER UPDATE sobre orden_servicio.
+-- Contexto: cada vez que la prenda avanza (se recibe, se arregla, queda
+-- lista, se entrega) el cliente espera ver ese avance con su fecha, y
+-- el negocio necesita poder demostrar cuándo ocurrió cada paso.
+-- Qué hace: si el estado cambió, inserta en historial_estado_orden el
+-- estado anterior, el nuevo, la fecha y hora y el usuario que operó la
+-- aplicación (NULL si no se definió).
+-- Por qué sirve: el historial se llena solo, sin que la aplicación
+-- tenga que acordarse de hacerlo, y es la base de las consultas de
+-- tiempos de atención y de las auditorías.
+-- Si el cambio no toca el estado (por ejemplo una observación), ignora.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_orden_servicio_after_update_historial$$
+CREATE TRIGGER trg_orden_servicio_after_update_historial
+AFTER UPDATE ON orden_servicio
+FOR EACH ROW
+BEGIN
+    IF NEW.estado <> OLD.estado THEN
+        INSERT INTO historial_estado_orden (estado_anterior, estado_nuevo, fecha_cambio, observacion, id_orden_servicio, id_usuario)
+        VALUES (OLD.estado, NEW.estado, NOW(), 'Cambio de estado registrado automáticamente',
+                OLD.id_orden_servicio, @id_usuario_app);
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 9. trg_prenda_before_insert_validar
+-- Tabla y momento: BEFORE INSERT sobre prenda.
+-- Contexto: es el paso 'Registrar prenda'. Solo se aceptan prendas de
+-- ropa (no maletas ni accesorios) y el servicio pedido debe existir en
+-- las tarifas para esa prenda, porque de ahí sale la cotización.
+-- Qué hace: permite agregar prendas solo mientras la orden está
+-- 'Cotizada'; respeta el máximo de prendas por orden del parámetro;
+-- exige que el servicio sea de la misma categoría de la orden (arreglo
+-- o confección); y comprueba que el tipo de prenda y el servicio estén
+-- activos y tengan una tarifa vigente.
+-- Por qué sirve: evita cotizaciones imposibles de calcular.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_prenda_before_insert_validar$$
+CREATE TRIGGER trg_prenda_before_insert_validar
+BEFORE INSERT ON prenda
+FOR EACH ROW
+BEGIN
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_tipo_orden VARCHAR(20);
+    DECLARE v_categoria VARCHAR(20);
+    DECLARE v_servicio_activo VARCHAR(10);
+    DECLARE v_prenda_activa VARCHAR(10);
+    DECLARE v_max_prendas INT;
+    DECLARE v_total_prendas INT;
+    DECLARE v_tarifas INT;
+
+    SELECT estado, tipo_orden INTO v_estado_orden, v_tipo_orden
+    FROM orden_servicio
+    WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    IF v_estado_orden <> 'Cotizada' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Solo se pueden agregar prendas mientras la orden está en estado Cotizada';
+    END IF;
+
+    SELECT valor INTO v_max_prendas FROM parametro_sistema WHERE clave = 'max_prendas_por_orden';
+    SELECT COUNT(*) INTO v_total_prendas FROM prenda WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    IF v_total_prendas >= v_max_prendas THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La orden alcanzó el máximo de prendas permitido';
+    END IF;
+
+    SELECT categoria, activo INTO v_categoria, v_servicio_activo
+    FROM tipo_servicio
+    WHERE id_tipo_servicio = NEW.id_tipo_servicio;
+
+    SELECT activo INTO v_prenda_activa FROM tipo_prenda WHERE id_tipo_prenda = NEW.id_tipo_prenda;
+
+    IF v_servicio_activo <> 'Si' OR v_prenda_activa <> 'Si' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El tipo de servicio o el tipo de prenda no están disponibles';
+    END IF;
+
+    IF v_categoria <> v_tipo_orden THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'El servicio elegido no corresponde al tipo de orden (arreglo o confección)';
+    END IF;
+
+    SELECT COUNT(*) INTO v_tarifas
+    FROM tarifa_servicio
+    WHERE id_tipo_servicio = NEW.id_tipo_servicio
+      AND id_tipo_prenda = NEW.id_tipo_prenda
+      AND activo = 'Si';
+
+    IF v_tarifas = 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'No existe una tarifa vigente para ese servicio y ese tipo de prenda';
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 10. trg_revision_prenda_before_insert_validar
+-- Tabla y momento: BEFORE INSERT sobre revision_prenda.
+-- Contexto: el proceso tiene dos revisiones: al recibir la prenda (¿es
+-- la que se registró?) y al terminar el arreglo (¿quedó aprobada?).
+-- Cada una solo tiene sentido en su momento y la hace el personal.
+-- Qué hace: verifica que la revisión de 'Recepcion' se registre solo
+-- cuando la orden está 'En revision', que la 'Final' se registre solo
+-- cuando está 'En revision final', y que quien revisa tenga rol Taller
+-- o Admin. Si no viene fecha, pone la actual.
+-- Por qué sirve: evita revisiones de prendas que aún no llegaron o
+-- aprobaciones hechas por clientes, y deja evidencia confiable de calidad.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_revision_prenda_before_insert_validar$$
+CREATE TRIGGER trg_revision_prenda_before_insert_validar
+BEFORE INSERT ON revision_prenda
+FOR EACH ROW
+BEGIN
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_rol VARCHAR(45);
+
+    SELECT orden_servicio.estado INTO v_estado_orden
+    FROM prenda
+    INNER JOIN orden_servicio ON orden_servicio.id_orden_servicio = prenda.id_orden_servicio
+    WHERE prenda.id_prenda = NEW.id_prenda;
+
+    SELECT rol.nombre INTO v_rol
+    FROM usuario
+    INNER JOIN rol ON rol.id_rol = usuario.id_rol
+    WHERE usuario.id_usuario = NEW.id_usuario;
+
+    IF v_rol NOT IN ('Taller', 'Admin') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Solo el personal del taller o el administrador pueden registrar revisiones';
+    END IF;
+
+    IF NEW.tipo_revision = 'Recepcion' AND v_estado_orden <> 'En revision' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La revisión de recepción solo se hace con la orden En revision';
+    END IF;
+
+    IF NEW.tipo_revision = 'Final' AND v_estado_orden <> 'En revision final' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La revisión final solo se hace con la orden En revision final';
+    END IF;
+
+    IF NEW.fecha_revision IS NULL THEN
+        SET NEW.fecha_revision = NOW();
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 11. trg_cotizacion_before_insert_calcular
+-- Tabla y momento: BEFORE INSERT sobre cotizacion.
+-- Contexto: el sistema cotiza automáticamente. Cada orden puede tener
+-- varias versiones de cotización: la primera al registrar la prenda y
+-- otras cuando la prenda no coincide o aparece un daño adicional.
+-- Qué hace: asigna el siguiente número de versión de la orden; exige
+-- que la versión 1 se cree con la orden 'Cotizada' y las siguientes con
+-- la orden 'En revision'; toma el porcentaje de anticipo del parámetro
+-- (50% si el registro fue virtual, 0% si fue presencial); calcula el
+-- valor del anticipo y deja la cotización en 'Pendiente'.
+-- Por qué sirve: el porcentaje de anticipo no depende de lo que mande
+-- la página, y cambiarlo se hace en un solo lugar (parametro_sistema).
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_cotizacion_before_insert_calcular$$
+CREATE TRIGGER trg_cotizacion_before_insert_calcular
+BEFORE INSERT ON cotizacion
+FOR EACH ROW
+BEGIN
+    DECLARE v_ultima_version INT;
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_canal VARCHAR(20);
+    DECLARE v_porcentaje INT;
+
+    SELECT estado, canal_registro INTO v_estado_orden, v_canal
+    FROM orden_servicio
+    WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    SELECT MAX(numero_version) INTO v_ultima_version
+    FROM cotizacion
+    WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    IF v_ultima_version IS NULL THEN
+        SET NEW.numero_version = 1;
+        IF v_estado_orden <> 'Cotizada' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La primera cotización solo se crea con la orden en estado Cotizada';
+        END IF;
+    ELSE
+        SET NEW.numero_version = v_ultima_version + 1;
+        IF v_estado_orden <> 'En revision' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Una cotización ajustada solo se crea con la orden En revision';
+        END IF;
+    END IF;
+
+    IF v_canal = 'Virtual' THEN
+        SELECT valor INTO v_porcentaje FROM parametro_sistema WHERE clave = 'porcentaje_anticipo';
+        SET NEW.porcentaje_anticipo = v_porcentaje;
+    ELSE
+        SET NEW.porcentaje_anticipo = 0;
+    END IF;
+
+    SET NEW.valor_anticipo = ROUND(NEW.valor_total * NEW.porcentaje_anticipo / 100);
+    SET NEW.estado = 'Pendiente';
+    SET NEW.fecha_respuesta = NULL;
+
+    IF NEW.fecha_cotizacion IS NULL THEN
+        SET NEW.fecha_cotizacion = NOW();
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 12. trg_cotizacion_before_update_respuesta
+-- Tabla y momento: BEFORE UPDATE sobre cotizacion.
+-- Contexto: el cliente responde a la cotización aceptándola o
+-- rechazándola, y esa respuesta tiene un plazo de validez definido en
+-- parametro_sistema. Una cotización ya respondida no debe poder
+-- cambiarse a conveniencia.
+-- Qué hace: controla los cambios de estado permitidos (Pendiente pasa
+-- a Aceptada, Rechazada o Reemplazada; Aceptada solo pasa a
+-- Reemplazada); rechaza aceptar una cotización vencida; y guarda
+-- automáticamente la fecha y hora de la respuesta del cliente.
+-- Por qué sirve: protege los precios acordados y deja constancia del
+-- momento exacto en que el cliente aceptó o rechazó.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_cotizacion_before_update_respuesta$$
+CREATE TRIGGER trg_cotizacion_before_update_respuesta
+BEFORE UPDATE ON cotizacion
+FOR EACH ROW
+BEGIN
+    DECLARE v_dias_validez INT;
+    DECLARE v_permitido INT;
+
+    IF NEW.estado <> OLD.estado THEN
+        SET v_permitido = 0;
+
+        IF OLD.estado = 'Pendiente' AND NEW.estado IN ('Aceptada', 'Rechazada', 'Reemplazada') THEN
+            SET v_permitido = 1;
+        ELSEIF OLD.estado = 'Aceptada' AND NEW.estado = 'Reemplazada' THEN
+            SET v_permitido = 1;
+        END IF;
+
+        IF v_permitido = 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Cambio de estado de la cotización no permitido';
+        END IF;
+
+        IF NEW.estado = 'Aceptada' THEN
+            SELECT valor INTO v_dias_validez FROM parametro_sistema WHERE clave = 'dias_validez_cotizacion';
+            IF DATEDIFF(NOW(), OLD.fecha_cotizacion) > v_dias_validez THEN
+                SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'La cotización está vencida y ya no se puede aceptar';
+            END IF;
+        END IF;
+
+        IF NEW.estado IN ('Aceptada', 'Rechazada') THEN
+            SET NEW.fecha_respuesta = NOW();
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 13. trg_detalle_cotizacion_before_insert_precio
+-- Tabla y momento: BEFORE INSERT sobre detalle_cotizacion.
+-- Contexto: cada línea de una cotización es el precio de un servicio
+-- para una prenda. Ese precio debe salir siempre de tarifa_servicio, y
+-- nunca de lo que escriba el cliente o la página.
+-- Qué hace: lee la tarifa elegida y copia su precio a la línea, ignorando
+-- cualquier valor enviado. Verifica que la tarifa esté activa, que sea
+-- para el mismo tipo de prenda, que la prenda pertenezca a la misma
+-- orden de la cotización y que la cotización siga 'Pendiente'.
+-- Por qué sirve: garantiza que la cotización automática no se pueda
+-- manipular y que los precios sean los vigentes en ese momento.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_detalle_cotizacion_before_insert_precio$$
+CREATE TRIGGER trg_detalle_cotizacion_before_insert_precio
+BEFORE INSERT ON detalle_cotizacion
+FOR EACH ROW
+BEGIN
+    DECLARE v_precio INT;
+    DECLARE v_tarifa_activa VARCHAR(10);
+    DECLARE v_tarifa_tipo_prenda INT;
+    DECLARE v_orden_cotizacion INT;
+    DECLARE v_estado_cotizacion VARCHAR(20);
+    DECLARE v_orden_prenda INT;
+    DECLARE v_tipo_prenda INT;
+
+    SELECT precio, activo, id_tipo_prenda INTO v_precio, v_tarifa_activa, v_tarifa_tipo_prenda
+    FROM tarifa_servicio
+    WHERE id_tarifa_servicio = NEW.id_tarifa_servicio;
+
+    SELECT id_orden_servicio, estado INTO v_orden_cotizacion, v_estado_cotizacion
+    FROM cotizacion
+    WHERE id_cotizacion = NEW.id_cotizacion;
+
+    SELECT id_orden_servicio, id_tipo_prenda INTO v_orden_prenda, v_tipo_prenda
+    FROM prenda
+    WHERE id_prenda = NEW.id_prenda;
+
+    IF v_estado_cotizacion <> 'Pendiente' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Solo se pueden agregar líneas a una cotización pendiente';
+    END IF;
+
+    IF v_orden_cotizacion <> v_orden_prenda THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La prenda no pertenece a la misma orden de la cotización';
+    END IF;
+
+    IF v_tarifa_activa <> 'Si' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La tarifa elegida no está activa';
+    END IF;
+
+    IF v_tarifa_tipo_prenda <> v_tipo_prenda THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La tarifa no corresponde al tipo de la prenda';
+    END IF;
+
+    SET NEW.precio = v_precio;
+END$$
+
+
+-- =====================================================================
+-- 14. trg_detalle_cotizacion_after_insert_total
+-- Tabla y momento: AFTER INSERT sobre detalle_cotizacion.
+-- Contexto: el cliente ve un valor total de su cotización y un valor de
+-- anticipo. Si una orden tiene varias prendas, esos valores deben
+-- coincidir siempre con la suma de las líneas, sin cálculos manuales.
+-- Qué hace: cada vez que se agrega una línea, suma todas las líneas de
+-- esa cotización, actualiza valor_total y recalcula valor_anticipo con
+-- el porcentaje que ya tiene guardado la cotización.
+-- Por qué sirve: evita diferencias entre lo que se muestra al cliente,
+-- lo que paga de anticipo y lo que se cobra al final, y permite que la
+-- página solo inserte líneas sin preocuparse de los totales.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_detalle_cotizacion_after_insert_total$$
+CREATE TRIGGER trg_detalle_cotizacion_after_insert_total
+AFTER INSERT ON detalle_cotizacion
+FOR EACH ROW
+BEGIN
+    DECLARE v_total INT;
+    DECLARE v_porcentaje DECIMAL(5,2);
+
+    SELECT SUM(precio) INTO v_total
+    FROM detalle_cotizacion
+    WHERE id_cotizacion = NEW.id_cotizacion;
+
+    SELECT porcentaje_anticipo INTO v_porcentaje
+    FROM cotizacion
+    WHERE id_cotizacion = NEW.id_cotizacion;
+
+    UPDATE cotizacion
+    SET valor_total = v_total,
+        valor_anticipo = ROUND(v_total * v_porcentaje / 100)
+    WHERE id_cotizacion = NEW.id_cotizacion;
+END$$
+
+
+-- =====================================================================
+-- 15. trg_cotizacion_after_update_orden
+-- Tabla y momento: AFTER UPDATE sobre cotizacion.
+-- Contexto: la respuesta del cliente decide el rumbo de la orden. Si
+-- rechaza, la orden termina y, si ya había pagado el anticipo, el taller
+-- se lo devuelve. Si acepta una cotización ajustada, el arreglo continúa.
+-- Qué hace: cuando una cotización pasa a 'Rechazada', cambia la orden a
+-- 'Rechazada' y, si existe anticipo completado, crea un pago de
+-- 'Devolucion' en estado Pendiente por ese valor y con el mismo método.
+-- Cuando se acepta una cotización ajustada (versión 2 o más) con la
+-- orden en 'Cotizacion ajustada', pasa la orden a 'En arreglo'.
+-- Por qué sirve: aplica la regla de negocio sin depender de la página.
+-- Una prenda abandonada nunca pasa por aquí, así que no se devuelve nada.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_cotizacion_after_update_orden$$
+CREATE TRIGGER trg_cotizacion_after_update_orden
+AFTER UPDATE ON cotizacion
+FOR EACH ROW
+BEGIN
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_anticipo INT;
+    DECLARE v_metodo VARCHAR(20);
+
+    IF NEW.estado <> OLD.estado THEN
+        SELECT estado INTO v_estado_orden
+        FROM orden_servicio
+        WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+        IF NEW.estado = 'Rechazada' THEN
+            IF v_estado_orden IN ('Cotizada', 'Cotizacion ajustada') THEN
+                UPDATE orden_servicio
+                SET estado = 'Rechazada'
+                WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+                SELECT SUM(monto) INTO v_anticipo
+                FROM pago
+                WHERE id_orden_servicio = NEW.id_orden_servicio
+                  AND tipo_pago = 'Anticipo'
+                  AND estado = 'Completado';
+
+                IF v_anticipo IS NOT NULL AND v_anticipo > 0 THEN
+                    SELECT metodo_pago INTO v_metodo
+                    FROM pago
+                    WHERE id_orden_servicio = NEW.id_orden_servicio
+                      AND tipo_pago = 'Anticipo'
+                      AND estado = 'Completado'
+                    ORDER BY id_pago
+                    LIMIT 1;
+
+                    INSERT INTO pago (tipo_pago, monto, fecha_pago, estado, metodo_pago, referencia_externa, id_orden_servicio)
+                    VALUES ('Devolucion', v_anticipo, NOW(), 'Pendiente', v_metodo, NULL, NEW.id_orden_servicio);
+                END IF;
+            END IF;
+        ELSEIF NEW.estado = 'Aceptada' AND NEW.numero_version > 1 THEN
+            IF v_estado_orden = 'Cotizacion ajustada' THEN
+                UPDATE orden_servicio
+                SET estado = 'En arreglo'
+                WHERE id_orden_servicio = NEW.id_orden_servicio;
+            END IF;
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 16. trg_pago_before_insert_validar
+-- Tabla y momento: BEFORE INSERT sobre pago.
+-- Contexto: el taller maneja tres tipos de pago: anticipo (50% en
+-- órdenes virtuales), saldo (al terminar) y devolución (si el cliente
+-- rechaza la cotización ajustada). Cada uno solo procede en su momento.
+-- Qué hace: obliga a registrar todo pago como 'Pendiente' (se confirma
+-- después). El anticipo exige orden virtual 'Cotizada', cotización
+-- aceptada y el monto exacto. El saldo exige orden 'Lista', forma de
+-- entrega ya elegida y el monto exacto (total aceptado menos anticipo,
+-- más el envío si es a domicilio). La devolución exige orden 'Rechazada'
+-- y devuelve exactamente el anticipo completado.
+-- Por qué sirve: los montos no dependen de lo que envíe la página.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_pago_before_insert_validar$$
+CREATE TRIGGER trg_pago_before_insert_validar
+BEFORE INSERT ON pago
+FOR EACH ROW
+BEGIN
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_canal VARCHAR(20);
+    DECLARE v_entrega VARCHAR(20);
+    DECLARE v_existentes INT;
+    DECLARE v_anticipo_esperado INT;
+    DECLARE v_total INT;
+    DECLARE v_anticipo_pagado INT;
+    DECLARE v_envio INT;
+    DECLARE v_saldo_esperado INT;
+
+    SELECT estado, canal_registro, modalidad_entrega INTO v_estado_orden, v_canal, v_entrega
+    FROM orden_servicio
+    WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    IF NEW.estado <> 'Pendiente' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Todo pago se registra como Pendiente y luego se confirma';
+    END IF;
+
+    IF NEW.fecha_pago IS NULL THEN
+        SET NEW.fecha_pago = NOW();
+    END IF;
+
+    IF NEW.tipo_pago = 'Anticipo' THEN
+        IF v_canal <> 'Virtual' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Las órdenes presenciales no pagan anticipo';
+        END IF;
+        IF v_estado_orden <> 'Cotizada' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El anticipo solo se paga con la orden en estado Cotizada';
+        END IF;
+
+        SELECT COUNT(*) INTO v_existentes
+        FROM pago
+        WHERE id_orden_servicio = NEW.id_orden_servicio
+          AND tipo_pago = 'Anticipo'
+          AND estado IN ('Pendiente', 'Completado');
+        IF v_existentes > 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden ya tiene un anticipo registrado';
+        END IF;
+
+        SELECT valor_anticipo INTO v_anticipo_esperado
+        FROM cotizacion
+        WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Aceptada'
+        ORDER BY numero_version DESC
+        LIMIT 1;
+        IF v_anticipo_esperado IS NULL THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El cliente debe aceptar la cotización antes de pagar el anticipo';
+        END IF;
+        IF NEW.monto <> v_anticipo_esperado THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El monto no coincide con el anticipo de la cotización aceptada';
+        END IF;
+
+    ELSEIF NEW.tipo_pago = 'Saldo' THEN
+        IF v_estado_orden <> 'Lista' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El saldo solo se paga cuando la prenda está Lista';
+        END IF;
+        IF v_entrega IS NULL THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Antes de pagar el saldo se debe elegir cómo recibir la prenda';
+        END IF;
+
+        SELECT COUNT(*) INTO v_existentes
+        FROM pago
+        WHERE id_orden_servicio = NEW.id_orden_servicio
+          AND tipo_pago = 'Saldo'
+          AND estado IN ('Pendiente', 'Completado');
+        IF v_existentes > 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden ya tiene un saldo registrado';
+        END IF;
+
+        SELECT valor_total INTO v_total
+        FROM cotizacion
+        WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Aceptada'
+        ORDER BY numero_version DESC
+        LIMIT 1;
+        IF v_total IS NULL THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden no tiene una cotización aceptada';
+        END IF;
+
+        SELECT SUM(monto) INTO v_anticipo_pagado
+        FROM pago
+        WHERE id_orden_servicio = NEW.id_orden_servicio
+          AND tipo_pago = 'Anticipo'
+          AND estado = 'Completado';
+        IF v_anticipo_pagado IS NULL THEN
+            SET v_anticipo_pagado = 0;
+        END IF;
+
+        SET v_envio = 0;
+        IF v_entrega = 'Domicilio' THEN
+            SELECT valor INTO v_envio FROM parametro_sistema WHERE clave = 'costo_envio_domicilio';
+        END IF;
+
+        SET v_saldo_esperado = v_total - v_anticipo_pagado + v_envio;
+        IF NEW.monto <> v_saldo_esperado THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El monto no coincide con el saldo a pagar de la orden';
+        END IF;
+
+    ELSEIF NEW.tipo_pago = 'Devolucion' THEN
+        IF v_estado_orden <> 'Rechazada' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Solo se devuelve el anticipo cuando la orden fue rechazada';
+        END IF;
+
+        SELECT COUNT(*) INTO v_existentes
+        FROM pago
+        WHERE id_orden_servicio = NEW.id_orden_servicio
+          AND tipo_pago = 'Devolucion'
+          AND estado IN ('Pendiente', 'Completado');
+        IF v_existentes > 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden ya tiene una devolución registrada';
+        END IF;
+
+        SELECT SUM(monto) INTO v_anticipo_pagado
+        FROM pago
+        WHERE id_orden_servicio = NEW.id_orden_servicio
+          AND tipo_pago = 'Anticipo'
+          AND estado = 'Completado';
+        IF v_anticipo_pagado IS NULL OR NEW.monto <> v_anticipo_pagado THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La devolución debe ser igual al anticipo pagado';
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 17. trg_pago_after_update_orden
+-- Tabla y momento: AFTER UPDATE sobre pago.
+-- Contexto: en el proceso, la plataforma 'confirma el pedido' cuando
+-- llega el anticipo y 'confirma el pago' cuando llega el saldo. Esa
+-- confirmación es lo que hace avanzar la orden.
+-- Qué hace: cuando un pago pasa a 'Completado', si es un anticipo y la
+-- orden está 'Cotizada' la cambia a 'Anticipo pagado'; si es un saldo y
+-- la orden está 'Lista' la cambia a 'Saldo pagado'. La devolución no
+-- cambia el estado de la orden porque ya está cerrada.
+-- Por qué sirve: la orden avanza sola al confirmarse el dinero, tanto
+-- si se paga por Nequi como si se paga en efectivo en el taller, y
+-- nadie puede marcar una orden como pagada sin que exista el pago.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_pago_after_update_orden$$
+CREATE TRIGGER trg_pago_after_update_orden
+AFTER UPDATE ON pago
+FOR EACH ROW
+BEGIN
+    IF OLD.estado <> 'Completado' AND NEW.estado = 'Completado' THEN
+        IF NEW.tipo_pago = 'Anticipo' THEN
+            UPDATE orden_servicio
+            SET estado = 'Anticipo pagado'
+            WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Cotizada';
+        ELSEIF NEW.tipo_pago = 'Saldo' THEN
+            UPDATE orden_servicio
+            SET estado = 'Saldo pagado'
+            WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Lista';
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 18. trg_envio_before_insert_validar
+-- Tabla y momento: BEFORE INSERT sobre envio.
+-- Contexto: hay dos tipos de envío. El de ingreso lo hace el cliente a
+-- través de Coordinadora para traer su prenda al taller (sin costo
+-- para el taller). El de entrega lo hace un repartidor a domicilio y
+-- tiene un costo fijo dentro de Bogotá.
+-- Qué hace: valida que el ingreso solo exista en órdenes por 'Paquete'
+-- con anticipo pagado y con número de guía; que la entrega solo exista
+-- con la orden 'Saldo pagado' y entrega a 'Domicilio'; que la dirección
+-- sea del mismo cliente; y fija el costo (0 en ingreso, el parámetro
+-- costo_envio_domicilio en entrega). Todo envío nace 'Pendiente'.
+-- Por qué sirve: el costo y la dirección no se pueden alterar desde afuera.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_envio_before_insert_validar$$
+CREATE TRIGGER trg_envio_before_insert_validar
+BEFORE INSERT ON envio
+FOR EACH ROW
+BEGIN
+    DECLARE v_estado_orden VARCHAR(30);
+    DECLARE v_ingreso VARCHAR(20);
+    DECLARE v_entrega VARCHAR(20);
+    DECLARE v_cliente INT;
+    DECLARE v_duenio_direccion INT;
+    DECLARE v_costo INT;
+
+    SELECT estado, modalidad_ingreso, modalidad_entrega, id_usuario
+    INTO v_estado_orden, v_ingreso, v_entrega, v_cliente
+    FROM orden_servicio
+    WHERE id_orden_servicio = NEW.id_orden_servicio;
+
+    SELECT id_usuario INTO v_duenio_direccion
+    FROM direccion
+    WHERE id_direccion = NEW.id_direccion;
+
+    IF v_duenio_direccion <> v_cliente THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'La dirección no pertenece al cliente de la orden';
+    END IF;
+
+    IF NEW.estado <> 'Pendiente' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Todo envío se registra como Pendiente';
+    END IF;
+
+    IF NEW.sentido = 'Ingreso' THEN
+        IF v_ingreso <> 'Paquete' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Solo las órdenes con ingreso por paquete tienen envío de ingreso';
+        END IF;
+        IF v_estado_orden <> 'Anticipo pagado' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El envío de ingreso se registra con el anticipo ya pagado';
+        END IF;
+        IF NEW.numero_guia IS NULL THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Debe registrar el número de guía de la transportadora';
+        END IF;
+        IF NEW.empresa_transportadora IS NULL THEN
+            SET NEW.empresa_transportadora = 'Coordinadora';
+        END IF;
+        SET NEW.costo_envio = 0;
+    ELSE
+        IF v_entrega IS NULL OR v_entrega <> 'Domicilio' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La orden no tiene entrega a domicilio';
+        END IF;
+        IF v_estado_orden <> 'Saldo pagado' THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La entrega a domicilio se programa con el saldo ya pagado';
+        END IF;
+        SELECT valor INTO v_costo FROM parametro_sistema WHERE clave = 'costo_envio_domicilio';
+        SET NEW.costo_envio = v_costo;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 19. trg_envio_after_update_orden
+-- Tabla y momento: AFTER UPDATE sobre envio.
+-- Contexto: los movimientos del paquete o del repartidor son los que
+-- avisan al sistema que la prenda salió, llegó al taller o llegó al
+-- cliente. La orden debe reflejarlo sin trabajo manual.
+-- Qué hace: cuando cambia el estado de un envío de ingreso a 'En camino'
+-- pasa la orden a 'Prenda en transito' y al marcarlo 'Entregado' la pasa
+-- a 'Recibida'. Cuando cambia un envío de entrega a 'En camino' pasa la
+-- orden a 'Enviada' y al marcarlo 'Entregado' la pasa a 'Entregada'.
+-- Por qué sirve: el cliente ve su orden avanzar con el paquete y el
+-- taller no tiene que actualizar dos lugares. Cada cambio solo se aplica
+-- si la orden está en el estado previo correcto.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_envio_after_update_orden$$
+CREATE TRIGGER trg_envio_after_update_orden
+AFTER UPDATE ON envio
+FOR EACH ROW
+BEGIN
+    IF NEW.estado <> OLD.estado THEN
+        IF NEW.sentido = 'Ingreso' THEN
+            IF NEW.estado = 'En camino' THEN
+                UPDATE orden_servicio
+                SET estado = 'Prenda en transito'
+                WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Anticipo pagado';
+            ELSEIF NEW.estado = 'Entregado' THEN
+                UPDATE orden_servicio
+                SET estado = 'Recibida'
+                WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Prenda en transito';
+            END IF;
+        ELSE
+            IF NEW.estado = 'En camino' THEN
+                UPDATE orden_servicio
+                SET estado = 'Enviada'
+                WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Saldo pagado';
+            ELSEIF NEW.estado = 'Entregado' THEN
+                UPDATE orden_servicio
+                SET estado = 'Entregada'
+                WHERE id_orden_servicio = NEW.id_orden_servicio AND estado = 'Enviada';
+            END IF;
+        END IF;
+    END IF;
+END$$
+
+
+-- =====================================================================
+-- 20. trg_historial_estado_orden_before_update_bloquear
+-- Tabla y momento: BEFORE UPDATE sobre historial_estado_orden.
+-- Contexto: el historial de estados es la evidencia de cuándo ocurrió
+-- cada paso de una orden. En una auditoría o un reclamo de un cliente
+-- (por ejemplo 'mi prenda estuvo lista hace un mes'), sus fechas deben
+-- ser confiables y nadie debe poder reescribirlas.
+-- Qué hace: cancela cualquier intento de modificar un registro del
+-- historial, sin importar qué columna se quiera cambiar ni quién lo
+-- intente. Solo se pueden agregar registros nuevos.
+-- Por qué sirve: garantiza que el historial sea un registro inalterable
+-- y que las fechas guardadas sean las reales del proceso.
+-- Si algún día hay un error de digitación, se corrige agregando un
+-- nuevo registro, no cambiando el anterior.
+-- =====================================================================
+DROP TRIGGER IF EXISTS trg_historial_estado_orden_before_update_bloquear$$
+CREATE TRIGGER trg_historial_estado_orden_before_update_bloquear
+BEFORE UPDATE ON historial_estado_orden
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000'
+    SET MESSAGE_TEXT = 'El historial de estados no se puede modificar';
+END$$
+
+DELIMITER ;
