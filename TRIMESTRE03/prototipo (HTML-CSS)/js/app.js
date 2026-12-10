@@ -149,3 +149,251 @@ inputPassword.addEventListener('input', () => {
     inputPassword.setCustomValidity('Contraseña inválida'); // Bloquea el envío del form nativo
   }
 });
+
+// Mi perfil
+
+const $ = (selector) => document.querySelector(selector);
+const form = $("#form-perfil");
+
+async function api(ruta, metodo = "GET", cuerpo, tipo = "application/json") {
+  try {
+    const r = await fetch(ruta, {
+      method: metodo,
+      headers: cuerpo ? { "Content-Type": tipo } : undefined,
+      body: cuerpo ? (tipo === "application/json" ? JSON.stringify(cuerpo) : cuerpo) : undefined,
+      credentials: "same-origin",
+    });
+    if (r.status === 401 || r.status === 403) {
+      location.href = "login.html"; // sesión vencida o sin permiso
+      return { ok: false, error: "Sin permiso." };
+    }
+    const datos = await r.json().catch(() => ({}));
+    return { ok: r.ok, ...datos };
+  } catch {
+    return { ok: false, error: "No se pudo conectar con el servidor." };
+  }
+}
+
+let temporizador;
+function avisar(texto, tipo = "danger") {
+  const aviso = $("#aviso");
+  aviso.textContent = texto;
+  aviso.className = `alert alert-${tipo}`;
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => aviso.classList.add("d-none"), 5000);
+}
+
+const iniciales = (nombre) =>
+  nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
+
+function pintarFoto(url) {
+  const marco = $("#vista-foto");
+  if (!url) {
+    const inicial = Object.assign(document.createElement("span"), {
+      className: "inicial",
+      textContent: iniciales(form.elements.nombre_publico.value),
+    });
+    return marco.replaceChildren(inicial);
+  }
+  const img = Object.assign(document.createElement("img"), { src: url, alt: "Tu foto" });
+  img.onerror = () => pintarFoto("");
+  marco.replaceChildren(img);
+}
+
+function pintarEstado(perfil) {
+  let texto = "Borrador: todavía no se muestra en el sitio.";
+  let color = "text-secondary";
+  if (perfil.oculta) {
+    texto = "El equipo ocultó tu perfil por ahora. Escríbenos si quieres revisarlo.";
+    color = "text-danger";
+  } else if (perfil.publicada) {
+    texto = "Tu perfil está publicado en el sitio.";
+    color = "text-success";
+  }
+  $("#estado").textContent = texto;
+  $("#estado").className = `small mb-4 ${color}`;
+  const visible = perfil.publicada && !perfil.oculta;
+  $("#ver-publico").classList.toggle("d-none", !visible);
+  if (visible) $("#ver-publico").href = `artesana.html?id=${perfil.id}`;
+}
+
+function contar() {
+  $("#contador-bio").textContent = `${form.elements.bio.value.length} / 1500`;
+}
+
+function llenar(perfil) {
+  const f = form.elements;
+  f.nombre_publico.value = perfil.nombre_publico;
+  f.titulo.value = perfil.titulo;
+  f.ciudad.value = perfil.ciudad;
+  f.anios.value = perfil.anios ?? "";
+  f.frase.value = perfil.frase;
+  f.bio.value = perfil.bio;
+  f.habilidades.value = perfil.habilidades.join(", ");
+  f.publicada.checked = perfil.publicada;
+  contar();
+  pintarFoto(perfil.foto);
+  pintarEstado(perfil);
+}
+
+// Las fotos del celular pesan varios MB: se reducen a 900 px antes de subirlas.
+async function reducir(archivo, maximo = 900) {
+  const imagen = await createImageBitmap(archivo);
+  const escala = Math.min(1, maximo / Math.max(imagen.width, imagen.height));
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.round(imagen.width * escala);
+  lienzo.height = Math.round(imagen.height * escala);
+  lienzo.getContext("2d").drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  return new Promise((resolver) => lienzo.toBlob(resolver, "image/jpeg", 0.85));
+}
+
+form.addEventListener("input", contar);
+form.elements.nombre_publico.addEventListener("input", () => {
+  if (!$("#vista-foto img")) pintarFoto(""); // actualiza las iniciales mientras escribe
+});
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = form.elements;
+  if (!f.nombre_publico.value.trim()) {
+    f.nombre_publico.focus();
+    return avisar("Escribe el nombre con el que quieres aparecer.");
+  }
+  const boton = form.querySelector("[type=submit]");
+  boton.disabled = true; // evita enviar dos veces
+  const r = await api("/api/mi-perfil", "PUT", {
+    nombre_publico: f.nombre_publico.value,
+    titulo: f.titulo.value,
+    ciudad: f.ciudad.value,
+    anios: f.anios.value,
+    frase: f.frase.value,
+    bio: f.bio.value,
+    habilidades: f.habilidades.value.split(",").map((h) => h.trim()).filter(Boolean),
+    publicada: f.publicada.checked,
+  });
+  boton.disabled = false;
+  if (!r.ok) return avisar(r.error || "No se pudo guardar.");
+  llenar(r.perfil);
+  avisar("¡Listo! Tus cambios quedaron guardados.", "success");
+});
+
+$("#archivo-foto").addEventListener("change", async (e) => {
+  const archivo = e.target.files[0];
+  e.target.value = ""; // permite volver a elegir la misma foto
+  if (!archivo) return;
+  if (!archivo.type.startsWith("image/") || archivo.size > 20 * 1024 * 1024)
+    return avisar("Elige una imagen (JPG, PNG o WebP) de menos de 20 MB.");
+  let imagen;
+  try {
+    imagen = await reducir(archivo);
+  } catch {
+    return avisar("No se pudo leer esa imagen. Prueba con otra.");
+  }
+  const r = await api("/api/mi-perfil/foto", "POST", imagen, "image/jpeg");
+  if (!r.ok) return avisar(r.error || "No se pudo subir la foto.");
+  pintarFoto(r.foto);
+  avisar("Foto actualizada.", "success");
+});
+
+$("#salir").addEventListener("click", async () => {
+  await api("/api/logout", "POST", {});
+  location.href = "index.html";
+});
+
+api("/api/mi-perfil").then((r) => (r.ok ? llenar(r.perfil) : avisar(r.error)));
+
+//Artesanas
+
+
+// Foto con respaldo: si no hay foto (o no carga) se muestran las iniciales.
+function retrato(nombre, foto) {
+  const marco = document.createElement("picture");
+  marco.className = "foto retrato";
+  const inicial = () => {
+    const s = document.createElement("span");
+    s.className = "inicial";
+    s.textContent = iniciales(nombre);
+    return s;
+  };
+  if (foto) {
+    const img = document.createElement("img");
+    img.src = foto;
+    img.alt = `Foto de ${nombre}`;
+    img.loading = "lazy";
+    img.onerror = () => img.replaceWith(inicial());
+    marco.append(img);
+  } else {
+    marco.append(inicial());
+  }
+  return marco;
+}
+
+async function pedir(ruta) {
+  try {
+    const r = await fetch(ruta);
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function mostrarLista() {
+  const datos = await pedir("/api/artesanas");
+  if (!datos) {
+    $("#vacio-artesanas").textContent = "No se pudieron cargar las artesanas. Intenta de nuevo en un momento.";
+    return $("#vacio-artesanas").classList.remove("d-none");
+  }
+  if (!datos.artesanas.length) return $("#vacio-artesanas").classList.remove("d-none");
+
+  $("#lista-artesanas").replaceChildren(
+    ...datos.artesanas.map((a) => {
+      const enlace = document.createElement("a");
+      enlace.className = "artesana-card";
+      enlace.href = `artesana.html?id=${a.id}`;
+      const nombre = document.createElement("h3");
+      nombre.className = "serif";
+      nombre.textContent = a.nombre;
+      const oficio = document.createElement("p");
+      oficio.className = "etiqueta mb-2";
+      oficio.textContent = a.titulo;
+      const frase = document.createElement("p");
+      frase.className = "small text-secondary fst-italic mb-0";
+      frase.textContent = a.frase ? `“${a.frase}”` : "";
+      enlace.append(retrato(a.nombre, a.foto), nombre, oficio, frase);
+      const li = document.createElement("li");
+      li.append(enlace);
+      return li;
+    })
+  );
+}
+
+async function mostrarPerfil() {
+  const id = Number(new URLSearchParams(location.search).get("id"));
+  const datos = Number.isInteger(id) && id > 0 ? await pedir(`/api/artesanas/${id}`) : null;
+  if (!datos) return $("#no-existe").classList.remove("d-none");
+
+  const a = datos.artesana;
+  document.title = `${a.nombre} | Studio Lemlich`;
+  $("#p-retrato").replaceWith(Object.assign(retrato(a.nombre, a.foto), { id: "p-retrato" }));
+  $("#p-titulo").textContent = a.titulo;
+  $("#p-titulo").classList.toggle("d-none", !a.titulo);
+  $("#p-nombre").textContent = a.nombre;
+  const datosLinea = [a.ciudad, a.anios !== null ? `${a.anios} ${a.anios === 1 ? "año" : "años"} de experiencia` : ""].filter(Boolean);
+  $("#p-datos").textContent = datosLinea.join(" · ");
+  if (a.frase) {
+    $("#p-frase").textContent = `“${a.frase}”`;
+    $("#p-frase").classList.remove("d-none");
+  }
+  if (a.bio) {
+    $("#p-bio").textContent = a.bio;
+    $("#p-historia").classList.remove("d-none");
+  }
+  if (a.habilidades.length) {
+    $("#p-lista").replaceChildren(...a.habilidades.map((h) => Object.assign(document.createElement("li"), { textContent: h })));
+    $("#p-habilidades").classList.remove("d-none");
+  }
+  $("#perfil").classList.remove("d-none");
+}
+
+if ($("#lista-artesanas")) mostrarLista();
+if ($("#perfil")) mostrarPerfil();
